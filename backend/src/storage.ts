@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PHOTO_BYTES } from "../../src/lib/coaching";
 import { scope } from "./policies";
 import { boundedBody, HttpError, jsonBody, type Actor } from "./security";
 
@@ -7,6 +8,66 @@ const pathSchema = z
   .min(1)
   .max(500)
   .refine((s) => !s.includes("..") && !s.startsWith("/") && !s.includes("\\"));
+
+export function validateWebp(body: Uint8Array) {
+  if (body.length < 26 || body.length > PHOTO_BYTES) return false;
+  const decoder = new TextDecoder();
+  const tag = (offset: number) => decoder.decode(body.subarray(offset, offset + 4));
+  const view = new DataView(body.buffer, body.byteOffset, body.byteLength);
+  if (tag(0) !== "RIFF" || tag(8) !== "WEBP" || view.getUint32(4, true) !== body.length - 8) return false;
+  let pixels = false;
+  for (let offset = 12; offset < body.length;) {
+    if (offset + 8 > body.length) return false;
+    const chunk = tag(offset), size = view.getUint32(offset + 4, true), start = offset + 8;
+    const next = start + size + (size % 2);
+    if (next > body.length || !["VP8 ", "VP8L", "VP8X", "ALPH", "ICCP"].includes(chunk)) return false;
+    if (chunk === "ICCP" && size > 65_536) return false;
+    if (chunk === "VP8 " || chunk === "VP8L") {
+      if (pixels) return false;
+      pixels = true;
+      let width: number, height: number;
+      if (chunk === "VP8 ") {
+        if (size < 10 || body[start + 3] !== 157 || body[start + 4] !== 1 || body[start + 5] !== 42) return false;
+        width = view.getUint16(start + 6, true) & 16383;
+        height = view.getUint16(start + 8, true) & 16383;
+      } else {
+        if (size < 5 || body[start] !== 47) return false;
+        const bits = view.getUint32(start + 1, true);
+        width = (bits & 16383) + 1;
+        height = ((bits >>> 14) & 16383) + 1;
+      }
+      if (!width || !height || width > 1600 || height > 1600) return false;
+    } else if (chunk === "VP8X" && (size !== 10 || (body[start] & ~0x30) !== 0)) return false;
+    offset = next;
+  }
+  return pixels;
+}
+
+export async function putPrivateObject(
+  env: Env, path: string, bytes: number, body: Uint8Array | ReadableStream, httpMetadata?: R2HTTPMetadata,
+) {
+  const limit = Number(env.R2_MAX_BYTES ?? 1_900_000_000);
+  const existing = Number(env.R2_EXISTING_BYTES ?? 0);
+  const allowed = Number.isSafeInteger(limit) && Number.isSafeInteger(existing) && existing >= 0 ? limit - existing : 0;
+  const slot = await env.DB.prepare(`INSERT OR IGNORE INTO r2_objects(path,bytes)
+    SELECT ?,? FROM r2_budget WHERE id=1 AND used_bytes+?<=? RETURNING path`)
+    .bind(path, bytes, bytes, allowed).first();
+  if (!slot) throw new HttpError(409, "El archivo ya existe o se alcanzó el límite de almacenamiento.");
+  try {
+    const saved = await env.FILES.put(path, body, { httpMetadata, onlyIf: { etagDoesNotMatch: "*" } });
+    if (!saved) throw new HttpError(409, "El archivo ya existe.");
+  } catch (error) {
+    // Keep the reservation when R2's outcome is uncertain.
+    if (error instanceof HttpError || (await env.FILES.head(path)) === null)
+      await env.DB.prepare("DELETE FROM r2_objects WHERE path=?").bind(path).run();
+    throw error;
+  }
+}
+
+export async function removePrivateObject(env: Env, path: string) {
+  await env.FILES.delete(path);
+  await env.DB.prepare("DELETE FROM r2_objects WHERE path=?").bind(path).run();
+}
 async function pathAccess(
   env: Env,
   actor: Actor,
@@ -102,19 +163,24 @@ export async function storageCommand(
       new TextDecoder().decode(body.subarray(0, 5)) === "%PDF-";
     const webp =
       type === "image/webp" &&
-      new TextDecoder().decode(body.subarray(0, 4)) === "RIFF" &&
-      new TextDecoder().decode(body.subarray(8, 12)) === "WEBP";
+      validateWebp(body);
     if (!pdf && !webp)
       throw new HttpError(
         400,
         "Solo se admiten PDF y fotos procesadas por la aplicación.",
       );
-    if (await env.FILES.head(path))
-      throw new HttpError(409, "El archivo ya existe.");
-    await env.FILES.put(path, body, { httpMetadata: { contentType: type } });
+    await putPrivateObject(env, path, body.byteLength, body, { contentType: type });
     return { path };
   }
   const raw = await jsonBody(request);
+  if (name === "plan-pdf") {
+    const { path } = z.object({ path: pathSchema }).parse(raw);
+    if (actor.role === "client") throw new HttpError(403, "Solo el equipo puede preparar el documento.");
+    await pathAccess(env, actor, path, true);
+    const object = await env.FILES.get(path);
+    if (!object || object.httpMetadata?.contentType !== "application/pdf") throw new HttpError(404, "Archivo PDF no disponible.");
+    return new Response(object.body, { headers: { "content-type": "application/pdf", "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
+  }
   if (name === "sign") {
     const { path, expires } = z
       .object({ path: pathSchema, expires: z.number().int().min(1).max(300) })
@@ -147,11 +213,7 @@ export async function storageCommand(
       );
     const object = await env.FILES.get(source);
     if (!object) throw new HttpError(404, "Archivo no disponible.");
-    if (await env.FILES.head(destination))
-      throw new HttpError(409, "El archivo ya existe.");
-    await env.FILES.put(destination, object.body, {
-      httpMetadata: object.httpMetadata,
-    });
+    await putPrivateObject(env, destination, object.size, object.body, object.httpMetadata);
     return { path: destination };
   }
   if (name === "remove") {
@@ -168,7 +230,7 @@ export async function storageCommand(
       if (record && actor.role === "client" && record.uploaded_by !== actor.id)
         throw new HttpError(403, "No puedes eliminar ese archivo.");
     }
-    await env.FILES.delete(paths);
+    for (const path of new Set(paths)) await removePrivateObject(env, path);
     return {};
   }
   throw new HttpError(404, "No existe esta operación.");

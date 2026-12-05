@@ -19,6 +19,9 @@ import {
   Administrators,
 } from "./modules";
 import { ChatPage } from "./chat";
+import { Agenda } from "./agenda";
+import { serverDb } from "@/lib/backend/server";
+import type { AgendaData } from "@/lib/coaching";
 const clientSections = [
   "",
   "entrenamiento",
@@ -26,6 +29,7 @@ const clientSections = [
   "progreso",
   "fotos",
   "seguimiento",
+  "agenda",
   "academia",
   "referidos",
   "pagos",
@@ -48,7 +52,7 @@ export async function WorkspacePage({
 }: {
   area: "app" | "admin" | "superadmin";
   slug: string[];
-  search: { cliente?: string; q?: string };
+  search: { cliente?: string; q?: string; entrenador?: string; calendar?: string };
 }) {
   const profile = await requireProfile();
   if (area === "app" && profile.role !== "client") redirect(homeFor(profile));
@@ -97,6 +101,15 @@ export async function WorkspacePage({
         />
       );
       break;
+    case "agenda": {
+      const coachId = search.entrenador;
+      if (coachId && !/^[0-9a-f-]{36}$/i.test(coachId)) notFound();
+      const result = await (await serverDb()).call<AgendaData>("/agenda/view", { coachId });
+      content = result.error
+        ? <section className="card"><h1>Agenda</h1><p role="status">{result.error.message}</p></section>
+        : <Agenda data={result.data} calendarStatus={search.calendar} base={base} staff={staff} />;
+      break;
+    }
     case "progreso":
       content = <Progress data={data} client={client} />;
       break;

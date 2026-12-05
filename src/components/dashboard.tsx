@@ -203,9 +203,11 @@ export function Dashboard({ data, base }: { data: Workspace; base: string }) {
   const progress = client
       ? adherence(data.plans, data.logs, client.id, today)
       : null,
-    measure = client
-      ? data.measurements
-          .filter((m) => m.client_id === client.id)
+    measure: Row | null | undefined = client
+      ? [
+          ...data.measurements.filter((m) => m.client_id === client.id),
+          ...(data.monthlyProgress || []).map((entry) => ({ ...entry, id: entry.month })),
+        ]
           .sort((a, b) => String(b.day).localeCompare(String(a.day)))[0]
       : null;
   const training = client

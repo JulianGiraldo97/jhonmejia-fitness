@@ -1,0 +1,42 @@
+@font-face {
+  font-family: "Promo Oswald";
+  src: url("/fonts/oswald.ttf") format("truetype");
+  font-display: swap;
+  font-weight: 200 700;
+}
+.promo { --ink: #111217; --paper: #f4f2e8; --accent: #ffe500; background: var(--ink); color: var(--paper); font-family: system-ui, sans-serif; line-height: 1.5; }
+body.promo { margin: 0; }
+.promo *, .promo *::before, .promo *::after { box-sizing: border-box; }
+.promo a { color: inherit; }
+.promo a:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; }
+.promo-skip { position: absolute; z-index: 2; top: .5rem; left: .5rem; padding: .7rem 1rem; background: var(--ink); transform: translateY(-180%); }
+.promo-skip:focus { transform: translateY(0); }
+.promo-header, .promo-hero-inner, .promo-coaching, .promo-footer { max-width: 76rem; margin-inline: auto; padding-inline: clamp(1.25rem, 5vw, 4rem); }
+.promo-header, .promo-footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 5rem; }
+.promo-brand { display: flex; align-items: center; gap: .65rem; text-decoration: none; line-height: 1.1; }
+.promo-brand > span { background: var(--accent); color: var(--ink); padding: .38rem .55rem; font: 700 1.45rem/1 "Promo Oswald", system-ui, sans-serif; }
+.promo-brand small { display: block; margin-top: .25rem; color: #b9b9bd; font-size: .73rem; font-weight: 500; }
+.promo-login { padding: .6rem .8rem; border: 1px solid #68696f; border-radius: .3rem; font-size: .875rem; text-decoration: none; white-space: nowrap; }
+.promo a:hover { text-decoration: underline; }
+.promo-hero { border-block: 1px solid #393a40; background: linear-gradient(90deg,#111217 0%,#111217ed 31%,#1112172b 87%), url("/images/gym-hero.webp") center 43% / cover no-repeat; }
+.promo-hero-inner { min-height: min(37rem, 74vh); padding-block: clamp(3.8rem, 11vw, 8rem); }
+.promo h1, .promo h2, .promo h3 { font-family: "Promo Oswald", system-ui, sans-serif; margin: 0; }
+.promo h1 { font-size: clamp(3.2rem, 9vw, 7.2rem); font-weight: 700; line-height: .99; letter-spacing: -.035em; text-transform: uppercase; }
+.promo h1 em { color: var(--accent); font-style: normal; }
+.promo-hero-inner > p { max-width: 32rem; margin-block: 1.25rem; font-size: clamp(1rem, 2vw, 1.2rem); }
+.promo-hero-inner .promo-kicker { color: var(--accent); margin: 0 0 .9rem; font-size: .8rem; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; }
+.promo a.promo-action { display: inline-flex; gap: .75rem; align-items: center; padding: .85rem 1.15rem; border-radius: .3rem; background: var(--accent); color: var(--ink); font-weight: 750; text-decoration: none; }
+.promo a.promo-action:hover { background: #fff481; }
+.promo-coaching { padding-block: clamp(2.5rem, 6vw, 4.5rem); }
+.promo h2 { font-size: clamp(1.8rem, 5vw, 3rem); }
+.promo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: 1.1rem; }
+.promo-grid article { padding: 1.15rem 1.25rem; border: 1px solid #3e3f46; border-top-color: #b7a700; background: #191a20; }
+.promo-grid h3 { font-size: 1.45rem; }
+.promo-grid p { color: #d0cfd2; margin: .4rem 0 0; }
+.promo-footer { color: #dad9d7; border-top: 1px solid #393a40; font-size: .83rem; }
+@media (max-width: 650px) {
+  .promo-hero { background-position: 62% center; }
+  .promo-hero { background-image: linear-gradient(90deg,#111217 0%,#111217aa 62%,#11121758 100%),url("/images/gym-hero.webp"); }
+  .promo-grid { grid-template-columns: 1fr; }
+  .promo-footer { flex-wrap: wrap; padding-block: 1rem; }
+}

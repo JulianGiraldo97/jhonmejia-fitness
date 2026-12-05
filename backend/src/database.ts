@@ -129,6 +129,8 @@ async function validateParent(
       throw new HttpError(403, "Solo Julian puede invitar entrenadores.");
   }
   if (table === "files") {
+    if (row.progress_month || (actor.role === "client" && row.kind === "photo"))
+      throw new HttpError(403, "Las fotos mensuales se gestionan desde Progreso.");
     for (const [field, parent] of [
       ["plan_id", "plans"],
       ["payment_id", "payments"],

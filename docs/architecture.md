@@ -1,6 +1,6 @@
 # Arquitectura del backend Cloudflare
 
-La interfaz Next.js y sus acciones del servidor actúan como intermediario privado. Se pueden ejecutar en Vercel con Node.js 24. Las acciones validan la entrada y el rol; envían a Workers la clave del backend y el token de sesión obtenido de una cookie HttpOnly. El navegador nunca recibe la clave de la API, las credenciales de Cloudflare ni las de D1/R2.
+La interfaz Next.js usa vinext en Cloudflare Workers y sirve la landing como asset estático. Las acciones del servidor llaman a la API privada a través de un binding entre Workers con la clave de la API y la sesión HttpOnly. Los recursos D1 y R2 solo están vinculados al Worker de API.
 
 ## Servicios
 
@@ -10,10 +10,12 @@ La interfaz Next.js y sus acciones del servidor actúan como intermediario priva
 | Autenticación | Better Auth, tablas privadas `user`, `account`, `session`, `verification` en D1 |
 | Datos de asesoría | 20 tablas D1, compatibles con el modelo existente |
 | Permisos | predicados de propiedad y validación por operación en `policies.ts` y `database.ts` |
-| Archivos | binding R2 privado; procesamiento de fotos en el servidor Next.js |
+| Archivos | WebP comprimido en el navegador, PDF privado y cupo de almacenamiento en D1 |
 | Descarga | URL HMAC por ruta y caducidad, máximo cinco minutos |
-| Chat/notificaciones | persistencia D1 y stream SSE autenticado, revisión de cambios cada tres segundos |
-| IA | endpoint Next.js/AI SDK/Vercel AI Gateway; contexto, cuotas y persistencia D1 |
+| Chat personal | persistencia D1 y SSE autenticado en la vista de mensajes |
+| IA | Workers AI, filtro de alcance en el servidor y fragmentos de PDF aprobados en D1 |
+| Agenda | horarios, bloqueos de turnos y reconciliación de Google Calendar en D1 |
+| Recordatorios | Cron Trigger, TextMeFlow Free y respaldo por Resend Free |
 | Recuperación de contraseña | token privado de un uso y envío desde el Worker mediante proveedor HTTP configurable |
 
 Se usan bindings de D1 y R2 dentro del Worker; la aplicación no hace llamadas administrativas REST de Cloudflare para leer o modificar registros normales.
@@ -34,7 +36,9 @@ La asignación de planes es un comando transaccional D1. Valida cliente, entrena
 
 Los comprobantes validan que el cobro pertenezca al mismo asesorado y que no esté pagado. El registro del archivo y el paso a revisión ocurren en la misma transacción SQLite. La aprobación o rechazo es manual. Los triggers generan las notificaciones a partir de la relación real entre asesorado y entrenador, sin permitir que el cliente elija destinatarios.
 
-Las reservas IA usan un contador y un identificador de solicitud dentro de una transacción. Rechazan duplicados, concurrencia y exceso diario. El historial se limita a la conversación autorizada. Solo el servidor puede persistir una respuesta y ninguna herramienta del asistente cambia entrenamientos o alimentación.
+Las consultas IA reservan cupo por asesorado y global en la misma transacción. Cada fragmento pertenece a un archivo aprobado y a una versión del plan. El asistente valida el alcance y las referencias antes de emitir la respuesta. Las preguntas admitidas de la versión vigente aportan contexto a las siguientes consultas.
+
+Las reservas de llamadas adquieren un turno único en D1. Una reprogramación conserva el turno anterior hasta la confirmación de Google. Cada aviso se procesa con una reserva temporal en D1 y se actualiza según la respuesta del proveedor. La preferencia de WhatsApp se comprueba al enviar.
 
 ## Sesiones, enlaces y archivos
 

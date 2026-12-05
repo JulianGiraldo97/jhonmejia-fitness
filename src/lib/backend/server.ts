@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
+import { fetchWorker } from "@/lib/backend/worker-transport";
 import type { Filter, Query } from "./protocol";
 
 // Dynamic table results preserve the existing server-action interface. The Worker
@@ -10,7 +11,16 @@ type DbRow = { id: string; [key: string]: any };
 type Result<T> =
   | { data: T; error: null }
   | { data: null; error: { message: string; status?: number } };
-const sessionCookie = "fitness_session";
+export const sessionCookie = "fitness_session";
+export const appOrigin = () =>
+  process.env.FITNESS_APP_ORIGIN || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3300";
+export const sessionOptions = (origin = appOrigin()) => ({
+  httpOnly: true,
+  secure: origin.startsWith("https://"),
+  sameSite: "lax" as const,
+  path: "/",
+  maxAge: 7 * 24 * 3600,
+});
 export const configured = () =>
   Boolean(
     process.env.CLOUDFLARE_BACKEND_URL && process.env.CLOUDFLARE_BACKEND_KEY,
@@ -25,22 +35,18 @@ export async function backendHeaders(privileged = false) {
     ...(privileged ? { "x-service-mode": "1" } : {}),
   };
 }
-export function backendUrl(path: string) {
+function backendUrl(path: string) {
   if (!configured())
     throw new Error("El backend de Cloudflare no está configurado.");
   return new URL(path, process.env.CLOUDFLARE_BACKEND_URL).toString();
 }
+export function backendFetch(path: string, init: RequestInit) {
+  return fetchWorker(backendUrl(path), init);
+}
 async function setSession(token?: string) {
   const jar = await cookies();
   if (!token) jar.delete(sessionCookie);
-  else
-    jar.set(sessionCookie, token, {
-      httpOnly: true,
-      secure: process.env.NEXT_PUBLIC_APP_URL?.startsWith("https://") || false,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 7 * 24 * 3600,
-    });
+  else jar.set(sessionCookie, token, sessionOptions());
 }
 class QueryBuilder implements PromiseLike<Result<DbRow[]>> {
   private query: Query;
@@ -164,7 +170,7 @@ class BackendClient {
     binary?: { body: Uint8Array; type: string },
   ): Promise<Result<T>> {
     try {
-      const response = await fetch(backendUrl(path), {
+      const response = await backendFetch(path, {
         method: "POST",
         cache: "no-store",
         headers: {
@@ -223,11 +229,8 @@ class BackendClient {
     },
     updateUser: (input: { password: string }) =>
       this.call("/auth/password", input),
-    verifyOtp: async (input: { token_hash: string; type: string }) => {
-      const r = await this.call<{ token: string }>("/auth/activate", input);
-      if (r.data) await setSession(r.data.token);
-      return r;
-    },
+    verifyOtp: (input: { token_hash: string; type: string }) =>
+      this.call<{ token: string }>("/auth/activate", input),
     admin: {
       generateLink: (input: {
         type: string;

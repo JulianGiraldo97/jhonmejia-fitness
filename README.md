@@ -1,6 +1,6 @@
 # Jhon Mejía · Fitness Coach
 
-Aplicación privada en español para Julian, Jhon y sus asesorados. Interfaz Next.js App Router, TypeScript, Tailwind y Base UI; backend **Cloudflare Workers + D1 + R2 privado**, con Better Auth para acceso y sesiones. La interfaz continúa siendo desplegable en Vercel con Node.js 24.
+Landing pública y portales privados en español para Julian, Jhon y sus asesorados. La interfaz usa Next.js App Router, TypeScript, Tailwind y Base UI, con vinext para Cloudflare Workers. El backend usa **Cloudflare Workers, D1 y R2 privado**, con Better Auth para las sesiones.
 
 ## Entornos
 
@@ -12,7 +12,7 @@ Aplicación privada en español para Julian, Jhon y sus asesorados. Interfaz Nex
 
 Estas URLs son la API, no la interfaz. Solo `/health` y las descargas con firma temporal se pueden usar sin credenciales. El resto requiere la clave del servidor y, salvo el acceso inicial, una sesión válida. Los identificadores verificados están en `backend/resources.json`; ambos buckets tienen `r2.dev` deshabilitado.
 
-La configuración local preparada conecta el frontend con Production. Abre [http://localhost:3300](http://localhost:3300). El frontend no se ha publicado en Vercel. El correo de recuperación y la IA necesitan sus proveedores configurados; las invitaciones compartidas funcionan sin correo.
+La interfaz de pruebas está en [Fitness Coach staging](https://fitness-coach-web-staging.julian09426.workers.dev). Para cambios locales, comprueba el entorno que indica `.env.local` antes de ejecutar acciones sobre datos.
 
 ## Migración desde Supabase
 
@@ -60,21 +60,20 @@ El entorno local se guarda en `backend/.cloudflare/state`. No uses comandos de r
 
 ## Variables y secretos
 
-Variables del frontend Next.js, configuradas por separado en Development, Preview y Production:
+Variables de la interfaz, configuradas por separado para desarrollo local, staging y producción:
 
 | Variable | Uso |
 |---|---|
-| `NEXT_PUBLIC_APP_URL` | origen de la interfaz; HTTPS en Vercel |
+| `NEXT_PUBLIC_APP_URL` | origen de la interfaz en desarrollo local. En Workers se configura con `FITNESS_APP_ORIGIN` al compilar |
 | `CLOUDFLARE_BACKEND_URL` | API del entorno correspondiente |
 | `CLOUDFLARE_BACKEND_KEY` | secreto servidor a servidor; debe coincidir con `BACKEND_API_KEY` del Worker |
-| `AI_GATEWAY_MODEL` | inicialmente `openai/gpt-5.4-mini` |
-| `AI_GATEWAY_API_KEY` | clave del Gateway local o del entorno; Vercel puede usar OIDC |
+| `FITNESS_PUBLIC_WHATSAPP` | número comercial aprobado de Jhon, con indicativo internacional. Se publica en la landing al compilar |
 
-Solo `NEXT_PUBLIC_APP_URL` es pública. Nunca añadas `NEXT_PUBLIC_` a una clave. Ni la sesión ni la clave del backend se guardan en `localStorage`.
+El origen y el teléfono de promoción son públicos. Las credenciales se configuran como secretos de cada Worker. La sesión se guarda en una cookie HttpOnly.
 
-Secretos exclusivos del Worker: `BACKEND_API_KEY`, `AUTH_SECRET`, `FILE_SIGNING_KEY`, `MIGRATION_KEY` y, cuando se conecte correo, `EMAIL_API_KEY`. Los tres primeros deben mantenerse estables al desplegar; rotarlos puede invalidar conexiones, sesiones o enlaces. En local usa `backend/.dev.vars`. En remoto usa secretos de Cloudflare; para el alta inicial se pueden cargar desde un JSON privado mediante `--secrets-file`.
+Secretos del Worker de API: `BACKEND_API_KEY`, `AUTH_SECRET`, `FILE_SIGNING_KEY`, `MIGRATION_KEY`, `EMAIL_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_TOKEN_KEY` y `TEXTMEFLOW_API_KEY`. Los tres primeros deben mantenerse estables al desplegar; rotarlos puede invalidar conexiones, sesiones o enlaces. En local usa `backend/.dev.vars`. En remoto usa secretos de Cloudflare; para el alta inicial se pueden cargar desde un JSON privado mediante `--secrets-file`.
 
-Configuración no secreta del Worker: `APP_ORIGIN`, `EMAIL_FROM` y `MIGRATION_ENABLED`. Los valores se definen en `backend/cloudflare.config.ts`. `APP_ORIGIN` se toma de `FITNESS_APP_ORIGIN` al compilar. La importación debe quedar deshabilitada en Production tras el traslado. Los secretos de staging y Production son distintos. `CLOUDFLARE_API_TOKEN`/OAuth solo se usan en la CLI, nunca en Vercel ni en el navegador.
+Configuración no secreta del Worker: `APP_ORIGIN`, `EMAIL_FROM` y `MIGRATION_ENABLED`. Los valores se definen en `backend/cloudflare.config.ts`. `APP_ORIGIN` se toma de `FITNESS_APP_ORIGIN` al compilar. La importación debe quedar deshabilitada en Production tras el traslado. Los secretos de staging y Production son distintos. `CLOUDFLARE_API_TOKEN` y el OAuth de Cloudflare corresponden a la CLI.
 
 ## Desplegar
 
@@ -87,9 +86,9 @@ npm run db:apply
 npm run backend:deploy:production
 ```
 
-Para una interfaz con dominio público, define `FITNESS_APP_ORIGIN=https://tu-dominio` al desplegar el Worker del entorno y el mismo origen en `NEXT_PUBLIC_APP_URL` de Next.js. No conectes un Preview con Production. No cambies recursos de otros proyectos de la cuenta.
+Usa el mismo `FITNESS_APP_ORIGIN` para compilar ambos Workers del entorno. En desarrollo local usa `NEXT_PUBLIC_APP_URL`. Los recursos de staging y producción están separados.
 
-En Vercel importa la raíz de `fitness-coach`, instala con `npm ci`, selecciona **Node.js 24.x** y compila con `npm run build`. La salida es la habitual de Next.js. Configura URL y clave de staging para Preview, y las de Production para el entorno final. Cloudflare autentica cada operación; el frontend funciona como servidor intermediario y no entrega las claves al cliente.
+Ejecuta `npm run web:build` para generar el Worker de interfaz y los assets de la landing. Para publicar el entorno correspondiente usa `npm run web:deploy:staging` o `npm run web:deploy:production`. Configura el secreto `CLOUDFLARE_BACKEND_KEY` en el Worker de interfaz con la clave de la API del mismo entorno. Antes de producción sigue las comprobaciones de [lanzamiento](docs/launch.md).
 
 ## Correo y autenticación
 
@@ -105,9 +104,11 @@ Las invitaciones generan un enlace para compartir; no envían correo automática
 
 D1 no dispone de las políticas RLS de PostgreSQL. La API valida identidad, estado, rol, propiedad, tablas, columnas y relaciones antes de ejecutar SQL parametrizado. Se mantienen restricciones y triggers para integridad, notificaciones, actividades programadas y comprobantes. Asignar un plan es una transacción D1: copia el contenido, cierra versiones solapadas y conserva los registros históricos. Los PDF de una plantilla se copian a archivos independientes del asesorado.
 
-Los archivos R2 son privados y admiten hasta **3 MB**. Las fotos se validan en el servidor Next.js, se convierten a WebP, se limitan a 2200 px y pierden EXIF. Los PDF se validan por firma. Las descargas requieren un enlace HMAC de hasta cinco minutos. Los comprobantes pasan el cobro a revisión; solo el entrenador puede aprobarlo y un cobro pagado no se reabre al adjuntar otro archivo.
+Los archivos viven en R2 privado. Los PDF admiten hasta **3 MB** y se validan por firma. Las fotos se convierten en el navegador a WebP de hasta **350 KiB** y 1600 px, y el Worker valida el formato. Cada ficha mensual admite una foto de frente, perfil y espalda. Las descargas requieren un enlace HMAC de hasta cinco minutos. Los comprobantes pasan el cobro a revisión; solo el entrenador puede aprobarlo y un cobro pagado no se reabre al adjuntar otro archivo.
 
-El chat y las notificaciones usan **SSE autenticado**, con revisión del contador de cambios cada tres segundos, reconexión y suspensión en pestañas ocultas. El historial permanece en D1. El Asistente IA sigue usando AI SDK y Vercel AI Gateway desde su endpoint Next.js; su contexto, historial y límites viven en D1 y están limitados al asesorado. No modifica planes.
+La pantalla de mensajes usa **SSE autenticado** y suspende la conexión en pestañas ocultas. El asistente usa Gemma 4 en Workers AI y consulta fragmentos aprobados de los PDF vigentes del asesorado. D1 controla el cupo por persona y el cupo global de 150 consultas diarias.
+
+En Agenda, Jhon publica turnos de 30 minutos y conecta su Google Calendar. El Worker reserva cada turno en D1 y confirma o actualiza el evento en Google. El Cron de producción procesa las citas pendientes y los avisos por TextMeFlow, con Resend como respaldo.
 
 Valores: español, COP, kg y cm; zona horaria editable. Los nuevos perfiles usan `America/Bogota`; los migrados conservan su elección anterior.
 
@@ -121,6 +122,7 @@ npm run lint
 npm test
 npm run test:backend
 npm run backend:build
+npm run web:build
 npx playwright install chromium
 npm run test:e2e
 npm run build

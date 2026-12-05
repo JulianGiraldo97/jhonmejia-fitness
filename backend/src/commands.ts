@@ -104,18 +104,20 @@ export async function command(
     ).first<{ ai_daily_limit: number }>();
     if (
       !settings ||
-      (quota?.day === day && quota.used >= settings.ai_daily_limit) ||
+      (quota?.day === day && quota.used >= Math.min(settings.ai_daily_limit, 3)) ||
       settings.ai_daily_limit === 0
     )
-      throw new HttpError(429, "Daily limit reached");
+      throw new HttpError(429, "Alcanzaste tu límite de consultas de hoy. Puedes escribirle a Jhon.");
     if (quota && quota.pending_until > current)
-      throw new HttpError(429, "A response is already running");
-    await env.DB.batch([
+      throw new HttpError(429, "Ya hay una consulta en curso. Espera un momento.");
+    let reservation: D1Result[];
+    try {
+      reservation = await env.DB.batch([
       env.DB.prepare(
         "INSERT OR IGNORE INTO ai_reservations(client_id,day,used,pending_until,request_id) VALUES(?,?,0,0,'')",
       ).bind(p.p_client_id, day),
       env.DB.prepare(
-        "UPDATE ai_reservations SET used=CASE WHEN day<>? THEN 1 ELSE used+1 END,day=?,pending_until=?,request_id=? WHERE client_id=? AND pending_until<=? AND (day<>? OR used<(SELECT ai_daily_limit FROM app_settings WHERE id=1)) AND (SELECT ai_daily_limit FROM app_settings WHERE id=1)>0",
+        "UPDATE ai_reservations SET used=CASE WHEN day<>? THEN 1 ELSE used+1 END,day=?,pending_until=?,request_id=? WHERE client_id=? AND pending_until<=? AND (day<>? OR used<(SELECT min(ai_daily_limit,3) FROM app_settings WHERE id=1)) AND (SELECT ai_daily_limit FROM app_settings WHERE id=1)>0",
       ).bind(
         day,
         day,
@@ -129,9 +131,15 @@ export async function command(
         "INSERT OR IGNORE INTO ai_conversations(id,client_id) VALUES(?,?)",
       ).bind(crypto.randomUUID(), p.p_client_id),
       env.DB.prepare(
-        "INSERT INTO ai_messages(id,conversation_id,role,content,status) SELECT ?,id,'user',?,'pending' FROM ai_conversations WHERE client_id=?",
-      ).bind(p.p_request_id, p.p_content, p.p_client_id),
-    ]);
+        "INSERT INTO ai_messages(id,conversation_id,role,content,status) SELECT ?,id,'user',?,'pending' FROM ai_conversations WHERE client_id=? AND EXISTS(SELECT 1 FROM ai_reservations WHERE client_id=? AND request_id=?)",
+      ).bind(p.p_request_id, p.p_content, p.p_client_id, p.p_client_id, p.p_request_id),
+      ]);
+    } catch (error) {
+      if (String(error).includes("AI global daily limit")) throw new HttpError(429, "El asistente alcanzó su límite de hoy. Puedes escribirle a Jhon.");
+      if (String(error).includes("UNIQUE constraint failed: ai_messages.id")) throw new HttpError(409, "Esta consulta ya fue recibida.");
+      throw error;
+    }
+    if (!reservation[1].meta.changes) throw new HttpError(429, "Ya hay una respuesta en curso o alcanzaste el límite de hoy.");
     const conversation = await env.DB.prepare(
       "SELECT id FROM ai_conversations WHERE client_id=?",
     )
@@ -149,6 +157,7 @@ export async function command(
         p_assistant_id: id,
         p_content: z.string().max(40000),
         p_tokens: z.number().int().min(0).max(1000000),
+        p_scope_version: z.string().max(300).nullable().default(null),
       })
       .parse(raw);
     const conversation = await rowById(
@@ -167,11 +176,11 @@ export async function command(
       throw new HttpError(403, "No tienes acceso a esta conversación.");
     await env.DB.batch([
       env.DB.prepare(
-        "UPDATE ai_messages SET status='complete' WHERE id=? AND conversation_id=?",
-      ).bind(p.p_request_id, p.p_conversation_id),
+        "UPDATE ai_messages SET status='complete',scope_version=? WHERE id=? AND conversation_id=?",
+      ).bind(p.p_scope_version, p.p_request_id, p.p_conversation_id),
       env.DB.prepare(
-        "INSERT OR IGNORE INTO ai_messages(id,conversation_id,role,content,tokens) VALUES(?,?,'assistant',?,?)",
-      ).bind(p.p_assistant_id, p.p_conversation_id, p.p_content, p.p_tokens),
+        "INSERT OR IGNORE INTO ai_messages(id,conversation_id,role,content,tokens,scope_version) VALUES(?,?,'assistant',?,?,?)",
+      ).bind(p.p_assistant_id, p.p_conversation_id, p.p_content, p.p_tokens, p.p_scope_version),
       env.DB.prepare(
         "UPDATE ai_reservations SET pending_until=0 WHERE client_id=? AND request_id=?",
       ).bind(conversation.client_id, p.p_request_id),

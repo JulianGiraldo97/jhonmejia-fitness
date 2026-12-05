@@ -1,5 +1,14 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+test("landing pública y acceso al portal", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Entrena con Jhon Mejía." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tu asesoría incluye" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole("link", { name: "Entrar a mi portal" }).click();
+  await expect(page).toHaveURL(/login/);
+});
+
 test("acceso, recuperación y redirecciones protegidas", async ({
   page,
   request,
@@ -207,10 +216,10 @@ test("comprueba tamaño de adjuntos antes de enviarlos", async ({ page }) => {
   await page.locator("input[type=file]").setInputFiles({
     name: "grande.png",
     mimeType: "image/png",
-    buffer: Buffer.alloc(3 * 1024 * 1024 + 1),
+    buffer: Buffer.alloc(20 * 1024 * 1024 + 1),
   });
   await page
     .getByRole("button", { name: "Subir archivo", exact: true })
     .click();
-  await expect(page.getByRole("alert")).toContainText("supera los 3 MB");
+  await expect(page.getByRole("alert")).toContainText("supera los 20 MB");
 });

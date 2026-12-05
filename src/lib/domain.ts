@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { PlanDocument, ProgressEntry } from "./coaching";
 export type Role = "superadmin" | "coach" | "client";
 export type Profile = {
   id: string;
@@ -92,6 +93,8 @@ export type Workspace = {
   plans: Plan[];
   logs: Row[];
   measurements: Row[];
+  monthlyProgress?: ProgressEntry[];
+  planDocuments?: Record<string, PlanDocument>;
   files: Row[];
   checkIns: Row[];
   notes: Row[];

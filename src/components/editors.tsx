@@ -1,6 +1,7 @@
 "use client";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { compressPhoto } from "@/lib/photo";
 import {
   Plus,
   Trash2,
@@ -363,8 +364,21 @@ export function Upload({
   paymentId?: string;
   kind?: "photo" | "pdf" | "receipt";
 }) {
+  const router = useRouter();
   return (
-    <ActionForm label="Subir archivo" action={uploadFile}>
+    <ActionForm label="Subir archivo" onSuccess={() => router.refresh()} maxFileBytes={kind === "pdf" ? 3 * 1024 * 1024 : 20 * 1024 * 1024} action={async (form) => {
+      const file = form.get("file");
+      if (file instanceof File && file.type === "application/pdf" && file.size > 3 * 1024 * 1024)
+        return { ok: false, message: "El archivo supera los 3 MB. Elige un PDF más pequeño." };
+      if (file instanceof File && file.type.startsWith("image/")) {
+        try {
+          form.set("file", await compressPhoto(file));
+        } catch (error) {
+          return { ok: false, message: error instanceof Error ? error.message : "No se pudo preparar la foto." };
+        }
+      }
+      return uploadFile(form);
+    }}>
       {clientId && <input type="hidden" name="client_id" value={clientId} />}
       {libraryId && <input type="hidden" name="library_id" value={libraryId} />}
       {planId && <input type="hidden" name="plan_id" value={planId} />}
@@ -372,13 +386,6 @@ export function Upload({
       <input type="hidden" name="kind" value={kind} />
       {kind === "photo" && (
         <div className="form-grid">
-          <Field
-            label="Fecha de la foto"
-            name="day"
-            type="date"
-            required
-            value={new Date().toISOString().slice(0, 10)}
-          />
           <Field label="Vista" name="pose" type="select">
             <option value="front">Frente</option>
             <option value="side">Perfil</option>
@@ -392,7 +399,7 @@ export function Upload({
           Selecciona {kind === "pdf" ? "un documento PDF" : "tu archivo"}
         </strong>
         <span>
-          Hasta 3 MB ·{" "}
+          {kind === "pdf" ? "Hasta 3 MB" : "Fotos de hasta 20 MB"} ·{" "}
           {kind === "pdf"
             ? "PDF"
             : "JPEG, PNG, WebP" + (kind === "receipt" ? " o PDF" : "")}
@@ -411,8 +418,9 @@ export function Upload({
         />
       </label>
       <p className="help">
-        El archivo será privado. Las imágenes se optimizan y se eliminan sus
-        metadatos de ubicación.
+        {kind === "photo"
+          ? "Se guarda una foto por vista en la ficha del mes actual. Una nueva foto reemplaza la vista elegida."
+          : "El archivo tendrá acceso privado. Las fotos se optimizan en tu navegador."}
       </p>
     </ActionForm>
   );

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../src/lib/auth", () => ({ getProfile: mocks.getProfile }));
 vi.mock("../src/lib/backend/server", () => ({
   serverDb: mocks.serverDb,
+  appOrigin: () => "https://fitness.test",
   adminDb: mocks.adminDb,
 }));
 import { POST } from "../src/app/api/chat/route";
@@ -27,8 +28,6 @@ function request(body: unknown = query, headers: Record<string, string> = {}) {
 }
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubEnv("AI_GATEWAY_API_KEY", "");
-  vi.stubEnv("VERCEL_OIDC_TOKEN", "");
   mocks.getProfile.mockResolvedValue({
     id: "a",
     role: "client",
@@ -71,10 +70,21 @@ describe("Endpoint IA autenticado y fallos sin consumo", () => {
     ).toBe(413);
     expect(mocks.serverDb).not.toHaveBeenCalled();
   });
-  it("devuelve un error útil cuando Gateway está desconectado", async () => {
+  it("propaga el límite del asistente y no intenta generar con otro proveedor", async () => {
+    const call = vi.fn().mockResolvedValue({ data: null, error: { status: 429, message: "Límite diario. Escribe a Jhon." } });
+    mocks.serverDb.mockResolvedValue({ call });
     const response = await POST(request());
-    expect(response.status).toBe(503);
-    expect(await response.text()).toContain("escribirle directamente a Jhon");
-    expect(mocks.serverDb).not.toHaveBeenCalled();
+    expect(response.status).toBe(429);
+    expect(await response.text()).toContain("Escribe a Jhon");
+    expect(call).toHaveBeenCalledOnce();
+    expect(call).toHaveBeenCalledWith("/assistant", { requestId: query.message.id, question: query.message.parts[0].text });
+  });
+
+  it("devuelve solo el texto validado por el Worker", async () => {
+    const call = vi.fn().mockResolvedValue({ data: { id: "answer", text: "Sigue tu rutina. Fuente · Rutina vigente" }, error: null });
+    mocks.serverDb.mockResolvedValue({ call });
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("Fuente · Rutina vigente");
   });
 });

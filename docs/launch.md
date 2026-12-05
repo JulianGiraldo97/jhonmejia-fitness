@@ -1,6 +1,6 @@
 # Lanzamiento
 
-Backend Cloudflare desplegado en staging y Production, con D1 y R2 separados. La app local apunta al Worker de Production. El frontend aún no está publicado en Vercel. El bootstrap de Julian requiere que el usuario abra su enlace privado y elija contraseña.
+Cloudflare aloja la interfaz y la API de staging con D1 y R2 separados de producción. El frontend de staging usa los recursos de staging. El bootstrap de Julian requiere activar su enlace privado y elegir contraseña.
 
 ## Comprobado durante la migración
 
@@ -18,15 +18,15 @@ Backend Cloudflare desplegado en staging y Production, con D1 y R2 separados. La
 
 Las cuentas y registros de integración se eliminan al terminar. Los tests remotos usan staging; el ejecutor rechaza Production. Los ejemplos visuales de `docs` usan fixtures, no datos de asesorados reales.
 
-## Antes de publicar la interfaz
+El recorrido remoto verificó la activación, los roles, la ficha mensual con foto WebP, la lectura y aprobación de un PDF y el alcance del chat con Gemma. El ejecutor aislado verificó agenda, reservas simultáneas y respaldo de recordatorios con proveedores simulados.
 
-1. Abrir el enlace privado de Julian, establecer contraseña e invitar a Jhon con su correo real.
-2. Configurar el dominio/origen final tanto en `NEXT_PUBLIC_APP_URL` de Vercel como en `APP_ORIGIN` del Worker de ese entorno.
-3. Cargar la URL y clave de staging en Preview y las de Production solo en Production. No poner secretos en variables `NEXT_PUBLIC_`.
-4. Configurar `EMAIL_API_KEY` y un `EMAIL_FROM` verificado para recuperación; comprobar entrega y enlace con una cuenta de prueba autorizada. Las invitaciones compartidas no requieren email.
-5. Conectar AI Gateway, probar una consulta real sobre un plan aprobado y un error del proveedor. La reserva e identidad ya se probaron sin consumir modelos.
-6. Repetir el recorrido del frontend en su Preview y confirmar SSE, cargas de archivo y sesiones en HTTPS.
-7. Comprobar que `MIGRATION_ENABLED=false` en Production y que ambos buckets siguen privados.
-8. Revisar retención/backup de D1 y R2, cuotas y consumo de la cuenta compartida. No se contrató un nuevo plan durante la migración.
+## Antes de publicar en producción
 
-La auditoría de dependencias de producción está limpia. Next.js y su linter se fijaron a 16.5.0 para corregir los avisos críticos detectados. Los avisos transitivos restantes corresponden a herramientas de desarrollo; revisar las actualizaciones de sus paquetes al mantener la CLI y el linter.
+1. Activar la cuenta de Julian e invitar a Jhon. Aprobar un número comercial y compilar la landing con `FITNESS_PUBLIC_WHATSAPP` en formato internacional.
+2. Configurar el mismo `FITNESS_APP_ORIGIN` HTTPS en la API y en la interfaz. Cargar la clave privada de la API en el secreto de la interfaz del mismo entorno.
+3. En Google Cloud, habilitar Calendar API en el nivel Standard y registrar `https://<origen>/api/calendar/google/callback` como URI de redirección del cliente OAuth web. Configurar el consentimiento de producción y los secretos `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `GOOGLE_TOKEN_KEY` en la API. Jhon debe conectar su cuenta desde Agenda y definir sus horarios.
+4. Vincular el número en TextMeFlow Free y cargar `TEXTMEFLOW_API_KEY`. Configurar `EMAIL_API_KEY` y `FITNESS_EMAIL_FROM` con un remitente verificado en Resend Free. Verificar los dos canales con un destinatario autorizado.
+5. Revisar el uso de Workers Free, Workers AI y R2 de toda la cuenta. Reservar como máximo 1,9 GB en producción y 0,1 GB en staging mediante `FITNESS_R2_MAX_BYTES`. Usar `FITNESS_R2_EXISTING_BYTES` para contabilizar los objetos que ya estaban en el bucket antes del control de cupo y reducir el tope si hay menos margen.
+6. Aplicar las migraciones aditivas en el entorno correspondiente, comprobar `MIGRATION_ENABLED=false` y publicar primero la API y luego la interfaz. Validar el acceso, el pico de CPU, los PDF, el asistente y el calendario en HTTPS.
+
+Para conectar proveedores en staging usa `FITNESS_GOOGLE_ENABLED=true`, `FITNESS_WHATSAPP_ENABLED=true` y, para ejecutar el cron, `FITNESS_ENABLE_CRON=true` al desplegar la API. En el ejecutor aislado de integración, Google, TextMeFlow y Resend usan respuestas de prueba.

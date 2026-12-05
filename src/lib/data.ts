@@ -1,4 +1,5 @@
 import "server-only";
+import type { PlanDocument, ProgressEntry } from "./coaching";
 import { serverDb } from "./backend/server";
 import { dayInZone, monday, type Workspace, type Profile } from "./domain";
 export async function loadWorkspace(
@@ -20,6 +21,8 @@ export async function loadWorkspace(
         )
         .order("id")
         .range(page * 1000, (page + 1) * 1000 - 1);
+      if (table === "files" && (section === "fotos" || section === "progreso"))
+        q = q.eq("kind", "photo");
       if (filter)
         q =
           table === "files"
@@ -93,6 +96,7 @@ export async function loadWorkspace(
       "ejercicios",
       "academia",
       "fotos",
+      "progreso",
       "pagos",
     ].includes(section),
     checkIns: ["", "seguimiento"].includes(section),
@@ -136,12 +140,20 @@ export async function loadWorkspace(
         : [],
     ]),
   );
-  const [entries, messages, aiConversations, settingsResult] =
+  const monthlyPromise = target && (section === "progreso" || section === "fotos" || section === "")
+    ? db.call<ProgressEntry[]>("/progress/list", { clientId: target })
+    : null;
+  const documentsPromise = target && ["entrenamiento", "alimentacion"].includes(section)
+    ? db.call<Record<string, PlanDocument>>("/documents/list", { clientId: target })
+    : null;
+  const [entries, messages, aiConversations, settingsResult, monthlyResult, documentsResult] =
     await Promise.all([
       entriesPromise,
       messagesPromise,
       conversationsPromise,
       settingsPromise,
+      monthlyPromise,
+      documentsPromise,
     ]);
   // Chat transcripts are fetched only when the chat is opened.
   const conversationId = (aiConversations as Workspace["aiConversations"])[0]
@@ -152,7 +164,11 @@ export async function loadWorkspace(
       : [];
   const { data: settings, error } = settingsResult;
   if (error) throw new Error("No se pudo cargar la configuración.");
+  if (monthlyResult?.error || documentsResult?.error)
+    throw new Error("No se pudieron cargar los archivos o el seguimiento.");
   const data = {
+    monthlyProgress: monthlyResult?.data || [],
+    planDocuments: documentsResult?.data || {},
     profile,
     clients,
     messages,

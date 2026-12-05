@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Empty, Modal, Notice, SectionHeading, ButtonAction } from "./ui";
 import { PlanEditorModal, Upload, FileList } from "./editors";
+import { PlanDocumentEditor } from "./plan-document";
 import { saveRecord, removeRecord } from "@/app/actions";
 import {
   currentPlan,
@@ -401,6 +402,8 @@ export function DailyPlan({
   const files = data.files.filter(
     (f) => f.kind === "pdf" && f.plan_id === plan?.id,
   );
+  const approved = plan && data.planDocuments?.[plan.id];
+  const dailySections = approved?.sections.filter((section) => section.weekday === null || section.weekday === weekday(day)) || [];
   return (
     <>
       <SectionHeading
@@ -520,18 +523,29 @@ export function DailyPlan({
           <FileList viewer={data.profile} files={files} />
         </div>
       )}
-      {!routine?.items.length ? (
+      {!routine?.items.length && dailySections.length ? (
+        <section className="card">
+          <h2>{training ? "Entrenamiento asignado" : "Alimentación asignada"}</h2>
+          {dailySections.map((part, index) => (
+            <div key={index} className="coaching-prose"><p>{part.body}</p><small>Página {part.page} del plan</small></div>
+          ))}
+        </section>
+      ) : !routine?.items.length ? (
         <div className="card">
           <Empty
             title={
-              training && plan
+              files.length
+                ? "Consulta el PDF de tu plan"
+                : training && plan
                 ? "Hoy toca descansar"
                 : plan
                   ? "No hay comidas programadas"
                   : "Sin plan para esta fecha"
             }
             description={
-              training && plan
+              files.length
+                ? "Jhon dejó el detalle en el documento adjunto."
+                : training && plan
                 ? "Recuperar también es entrenar. Consulta los otros días de tu semana."
                 : "Jhon actualizará tu plan cuando corresponda."
             }
@@ -631,8 +645,9 @@ export function DailyPlan({
       )}
       {staff && plan && (
         <div className="card">
-          <h2>Documento de apoyo</h2>
+          <h2>PDF del asesorado</h2>
           <Upload clientId={client.id} planId={plan.id} />
+          <PlanDocumentEditor key={plan.id} planId={plan.id} files={files} published={approved || undefined} />
         </div>
       )}
     </>

@@ -6,6 +6,11 @@ import { download, storageCommand } from "./storage";
 import { eventStream } from "./events";
 import { migrationCommand } from "./migration";
 import { equalSecret, HttpError, jsonBody } from "./security";
+import { agendaCommand, syncDueAppointments } from "./agenda";
+import { sendDueReminders } from "./reminders";
+import { documentCommand } from "./plan-documents";
+import { monthlyPhoto, progressCommand } from "./progress";
+import { answerQuestion } from "./assistant";
 
 export default {
   async fetch(
@@ -85,9 +90,20 @@ export default {
           await jsonBody(request),
           privileged,
         );
+      else if (path.startsWith("/agenda/"))
+        data = await agendaCommand(env, actor, path.slice(8), await jsonBody(request));
+      else if (path.startsWith("/documents/"))
+        data = await documentCommand(env, actor, path.slice(11), await jsonBody(request));
+      else if (path === "/progress/photo")
+        data = await monthlyPhoto(request, env, actor);
+      else if (path.startsWith("/progress/"))
+        data = await progressCommand(env, actor, path.slice(10), await jsonBody(request));
+      else if (path === "/assistant")
+        data = await answerQuestion(env, actor, await jsonBody(request));
       else if (path.startsWith("/storage/"))
         data = await storageCommand(request, env, actor, path.slice(9));
       else throw new HttpError(404, "No existe esta operación.");
+      if (data instanceof Response) return data;
       return Response.json(
         { data, error: null },
         { headers: { "cache-control": "private, no-store" } },
@@ -126,5 +142,8 @@ export default {
         },
       );
     }
+  },
+  scheduled(_controller, env, ctx) {
+    ctx.waitUntil(Promise.all([syncDueAppointments(env), sendDueReminders(env)]));
   },
 } satisfies ExportedHandler<Env>;

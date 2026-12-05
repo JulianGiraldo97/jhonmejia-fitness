@@ -51,7 +51,7 @@ try {
   );
   fs.writeFileSync(
     path.join(directory, "cloudflare.config.ts"),
-    `import {bindings,defineConfig} from 'cf/config';export default defineConfig({worker:{name:'fitness-coach-test-${stamp}',entrypoint:${JSON.stringify(path.join(backend, "src/index.ts"))},compatibilityDate:'2026-12-05',compatibilityFlags:['nodejs_compat'],env:{DB:bindings.d1({id:'${databaseId}',name:'fitness-test-${stamp}',dev:{remote:false}}),FILES:bindings.r2({name:'fitness-test-${stamp}',dev:{remote:false}}),APP_ORIGIN:bindings.text('http://localhost:3300'),MIGRATION_ENABLED:bindings.text('true'),EMAIL_FROM:bindings.text(''),BACKEND_API_KEY:bindings.secret(),AUTH_SECRET:bindings.secret(),FILE_SIGNING_KEY:bindings.secret(),MIGRATION_KEY:bindings.secret(),EMAIL_API_KEY:bindings.secret()},observability:{enabled:true,redactQueryString:true,traces:{enabled:true}}}});`,
+    `import {bindings,defineConfig} from 'cf/config';export default defineConfig({worker:{name:'fitness-coach-test-${stamp}',entrypoint:${JSON.stringify(path.join(root, "tests/coaching-worker.mjs"))},compatibilityDate:'2026-12-05',compatibilityFlags:['nodejs_compat'],env:{DB:bindings.d1({id:'${databaseId}',name:'fitness-test-${stamp}',dev:{remote:false}}),FILES:bindings.r2({name:'fitness-test-${stamp}',dev:{remote:false}}),APP_ORIGIN:bindings.text('http://localhost:3300'),MIGRATION_ENABLED:bindings.text('true'),EMAIL_FROM:bindings.text(''),BACKEND_API_KEY:bindings.secret(),AUTH_SECRET:bindings.secret(),FILE_SIGNING_KEY:bindings.secret(),MIGRATION_KEY:bindings.secret(),EMAIL_API_KEY:bindings.secret()},observability:{enabled:true,redactQueryString:true,traces:{enabled:true}}}});`,
   );
   fs.writeFileSync(
     path.join(directory, "vite.config.ts"),

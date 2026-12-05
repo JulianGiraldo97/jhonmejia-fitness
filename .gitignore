@@ -12,3 +12,6 @@ coverage/
 .dev.vars*
 !backend/.dev.vars.example
 migration-private/
+/dist/
+/backend/dist/
+/.vinext/

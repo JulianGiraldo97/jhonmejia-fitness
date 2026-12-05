@@ -3584,3 +3584,26 @@ details.history-row p {
 .plan-version li p {
   color: var(--muted);
 }
+
+/* Scheduling, monthly progress and document preparation */
+.coaching-card-heading { display: flex; flex-wrap: wrap; gap: .7rem 1rem; align-items: center; justify-content: space-between; }
+.coaching-card-heading h2, .coaching-card-heading p { margin-block: 0; }
+.coaching-link-row { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .85rem; margin-block: .75rem; }
+.coaching-prose { white-space: pre-wrap; overflow-wrap: anywhere; }
+.agenda-hours, .agenda-meetings { display: grid; gap: .65rem; }
+.agenda-hours-row { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(7rem, auto) minmax(7rem, auto); align-items: center; gap: .55rem; padding: .45rem 0; }
+.agenda-hours-row label { font-size: .9rem; }
+.agenda-check { display: flex; align-items: center; gap: .45rem; }
+.agenda-check input { accent-color: #ffe500; }
+.agenda-hours-row input[type=time] { max-width: 100%; margin-inline-start: .3rem; }
+.agenda-slot-picker, .agenda-contact, .monthly-history, .plan-document-editor { margin-top: 1rem; }
+.agenda-slot-picker .form, .agenda-contact .form, .plan-document-editor .field { margin-top: .75rem; }
+.agenda-meeting, .plan-document-section { border: 1px solid #6667; border-radius: .45rem; padding: .8rem 1rem; }
+.agenda-meeting p { margin-block: .3rem; }
+.plan-document-section { margin-block: .8rem; min-width: 0; }
+.plan-document-editor summary, .agenda-contact summary { cursor: pointer; font-weight: 650; }
+.chat-message > p { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .agenda-hours-row { grid-template-columns: 1fr 1fr; }
+  .agenda-hours-row .agenda-check { grid-column: 1 / -1; }
+}

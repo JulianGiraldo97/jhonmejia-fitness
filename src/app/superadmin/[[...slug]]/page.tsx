@@ -5,7 +5,7 @@ export default async function Page({
   searchParams,
 }: {
   params: Promise<{ slug?: string[] }>;
-  searchParams: Promise<{ cliente?: string; q?: string }>;
+  searchParams: Promise<{ cliente?: string; q?: string; entrenador?: string; calendar?: string }>;
 }) {
   const [p, search] = await Promise.all([params, searchParams]);
   return (

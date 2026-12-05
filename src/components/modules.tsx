@@ -43,6 +43,8 @@ import {
   FileList,
 } from "./editors";
 import { ProgressChart, CardTitle, Metric } from "./dashboard";
+import { MonthlyProgress } from "./monthly-progress";
+import { COACH_TIMEZONE } from "@/lib/coaching";
 import { Video } from "./daily-plan";
 import {
   saveRecord,
@@ -64,8 +66,6 @@ import {
   type Client,
 } from "@/lib/domain";
 const text = (v: unknown) => String(v ?? "");
-const number = (f: FormData, key: string) =>
-  f.get(key) ? Number(f.get(key)) : null;
 export function ClientList({
   data,
   base,
@@ -384,67 +384,9 @@ export function Progress({
         eyebrow={client.full_name}
         title="Tu evolución cuenta"
         description="Mide tu progreso a lo largo del tiempo. Cada registro es un paso más."
-        action={
-          <Modal
-            title="Registrar medidas"
-            trigger={<AddLabel>Registrar avance</AddLabel>}
-          >
-            <ActionForm
-              action={(f) =>
-                saveRecord("measurement", {
-                  client_id: client.id,
-                  day: f.get("day"),
-                  ...Object.fromEntries(
-                    [
-                      "weight",
-                      "body_fat",
-                      "muscle",
-                      "chest",
-                      "waist",
-                      "hip",
-                      "arm",
-                      "leg",
-                    ].map((k) => [k, number(f, k)]),
-                  ),
-                })
-              }
-            >
-              <Field
-                label="Fecha"
-                name="day"
-                type="date"
-                required
-                value={dayInZone(data.profile.timezone)}
-              />
-              <div className="form-grid">
-                {[
-                  ["weight", "Peso (kg)"],
-                  ["body_fat", "Grasa corporal (%)"],
-                  ["muscle", "Masa muscular (kg)"],
-                  ["chest", "Pecho (cm)"],
-                  ["waist", "Cintura (cm)"],
-                  ["hip", "Cadera (cm)"],
-                  ["arm", "Brazo (cm)"],
-                  ["leg", "Pierna (cm)"],
-                ].map(([key, label]) => (
-                  <Field
-                    key={key}
-                    label={label}
-                    name={key}
-                    type="number"
-                    step="0.1"
-                    min={0}
-                  />
-                ))}
-              </div>
-              <p className="help">
-                Introduce solo las medidas que tengas disponibles. Grasa y masa
-                muscular requieren una medición previa.
-              </p>
-            </ActionForm>
-          </Modal>
-        }
       />
+      <MonthlyProgress clientId={client.id} month={dayInZone(COACH_TIMEZONE).slice(0, 7)}
+        entries={data.monthlyProgress || []} photos={data.files.filter((row) => row.kind === "photo" && row.client_id === client.id)} />
       <section className="card">
         <div className="tabs">
           {[
@@ -466,7 +408,7 @@ export function Progress({
             </button>
           ))}
         </div>
-        <ProgressChart records={rows} field={tab} />
+        <ProgressChart records={[...rows, ...(data.monthlyProgress || []).map((entry) => ({ ...entry, id: entry.month }))]} field={tab} />
       </section>
       <section className="card table-card">
         <CardTitle title="Historial de medidas" />
@@ -661,11 +603,13 @@ function StrengthProgress({
     </section>
   );
 }
+const monthFormat = new Intl.DateTimeFormat("es-CO", { month: "long", year: "numeric", timeZone: "UTC" });
+const formatPhotoPeriod = (date: string) => date.length === 7 ? monthFormat.format(new Date(`${date}-01T12:00:00Z`)) : formatDate(date);
 export function Photos({ data, client }: { data: Workspace; client?: Client }) {
   const photos = data.files.filter(
       (f) => f.kind === "photo" && f.client_id === client?.id,
     ),
-    dates = [...new Set(photos.map((f) => text(f.day)))].sort().reverse();
+    dates = [...new Set(photos.map((f) => text(f.progress_month || f.day)))].sort().reverse();
   const [first, setFirst] = useState(dates[1] || dates[0] || ""),
     [second, setSecond] = useState(dates[0] || ""),
     [pose, setPose] = useState("front");
@@ -698,7 +642,7 @@ export function Photos({ data, client }: { data: Workspace; client?: Client }) {
                 >
                   {dates.map((d) => (
                     <option key={d} value={d}>
-                      {formatDate(d)}
+                      {formatPhotoPeriod(d)}
                     </option>
                   ))}
                 </select>
@@ -711,7 +655,7 @@ export function Photos({ data, client }: { data: Workspace; client?: Client }) {
                 >
                   {dates.map((d) => (
                     <option key={d} value={d}>
-                      {formatDate(d)}
+                      {formatPhotoPeriod(d)}
                     </option>
                   ))}
                 </select>
@@ -728,7 +672,7 @@ export function Photos({ data, client }: { data: Workspace; client?: Client }) {
             <div className="photo-comparison">
               {[first || dates.at(-1), second || dates[0]].map((d, i) => {
                 const image = photos.find(
-                  (f) => f.day === d && f.pose === pose,
+                  (f) => (f.progress_month || f.day) === d && f.pose === pose,
                 );
                 return (
                   <div key={i}>
@@ -746,7 +690,7 @@ export function Photos({ data, client }: { data: Workspace; client?: Client }) {
                         <p>Sin foto para esta vista y fecha</p>
                       </div>
                     )}
-                    <span>{d && formatDate(d)}</span>
+                    <span>{d && formatPhotoPeriod(d)}</span>
                   </div>
                 );
               })}
@@ -1775,7 +1719,7 @@ export function SettingsPage({ data }: { data: Workspace }) {
               referral_reward: f.get("referral_reward"),
               support_email: f.get("support_email"),
               ai_daily_limit: Number(
-                f.get("ai_daily_limit") || settings.ai_daily_limit,
+                f.get("ai_daily_limit") ?? Math.min(Number(settings.ai_daily_limit), 3),
               ),
             })
           }
@@ -1805,8 +1749,8 @@ export function SettingsPage({ data }: { data: Workspace }) {
               name="ai_daily_limit"
               type="number"
               min={0}
-              max={200}
-              value={Number(settings.ai_daily_limit)}
+              max={3}
+              value={Math.min(Number(settings.ai_daily_limit), 3)}
             />
           )}
           <Field

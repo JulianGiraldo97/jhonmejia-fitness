@@ -1,5 +1,5 @@
 import { getProfile } from "@/lib/auth";
-import { backendHeaders, backendUrl } from "@/lib/backend/server";
+import { backendHeaders, backendFetch } from "@/lib/backend/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -11,7 +11,7 @@ export async function GET(request: Request) {
       headers: { "cache-control": "no-store" },
     });
   try {
-    const response = await fetch(backendUrl("/events"), {
+    const response = await backendFetch("/events", {
       headers: await backendHeaders(),
       cache: "no-store",
       signal: request.signal,

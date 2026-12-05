@@ -2,8 +2,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import sharp from "sharp";
-import { adminDb, serverDb } from "@/lib/backend/server";
+import { PHOTO_BYTES } from "@/lib/coaching";
+import { adminDb, appOrigin, serverDb } from "@/lib/backend/server";
 import { getProfile, requireProfile, requireStaff, homeFor } from "@/lib/auth";
 import {
   dayInZone,
@@ -23,7 +23,7 @@ const date = z
   );
 const short = z.string().trim().min(1).max(150);
 const optional = z.string().trim().max(5000).default("");
-const appUrl = () => process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3300";
+const appUrl = appOrigin;
 function done(message = "Cambios guardados.", id?: string): ActionResult {
   revalidatePath("/", "layout");
   return { ok: true, message, id };
@@ -915,7 +915,7 @@ export async function saveSettings(payload: unknown): Promise<ActionResult> {
         ai_instructions: z.string().max(5000),
         referral_reward: z.string().max(500),
         support_email: z.union([z.email(), z.literal("")]),
-        ai_daily_limit: z.number().int().min(0).max(200),
+        ai_daily_limit: z.number().int().min(0).max(3),
       })
       .parse(payload);
     const { ai_daily_limit, ...common } = input;
@@ -991,34 +991,20 @@ export async function uploadFile(form: FormData): Promise<ActionResult> {
         .single();
       check(r.error);
     }
-    let body: Uint8Array = new Uint8Array(await file.arrayBuffer()),
-      mime = file.type,
-      extension = "pdf";
-    if (file.type.startsWith("image/")) {
-      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))
-        throw new Error("El formato de imagen no está permitido.");
-      body = await sharp(body, { limitInputPixels: 40000000 })
-        .rotate()
-        .resize({
-          width: 2200,
-          height: 2200,
-          fit: "inside",
-          withoutEnlargement: true,
-        })
-        .webp({ quality: 88 })
-        .toBuffer();
-      mime = "image/webp";
-      extension = "webp";
-    } else if (
-      file.type === "application/pdf" &&
-      Buffer.from(body.subarray(0, 5)).toString() === "%PDF-" &&
-      kind !== "photo"
-    )
-      mime = "application/pdf";
-    else
-      throw new Error(
-        "El archivo debe ser una imagen JPEG, PNG o WebP, o un PDF válido.",
-      );
+    const body = new Uint8Array(await file.arrayBuffer());
+    const mime = file.type;
+    const webp = mime === "image/webp" && file.size <= PHOTO_BYTES;
+    const pdf = mime === "application/pdf" && new TextDecoder().decode(body.subarray(0, 5)) === "%PDF-";
+    if (!webp && !pdf) throw new Error("El archivo debe ser un PDF válido o una foto optimizada en WebP de hasta 350 KiB.");
+    if (kind === "photo") {
+      if (!webp || !clientId) throw new Error("Falta la foto o el asesorado.");
+      const pose = z.enum(["front", "side", "back"]).parse(form.get("pose"));
+      const query = new URLSearchParams({ clientId, pose });
+      const stored = await db.call<{ id: string }>(`/progress/photo?${query}`, undefined, { body, type: mime });
+      check(stored.error);
+      return done("Foto mensual guardada.", stored.data?.id);
+    }
+    const extension = webp ? "webp" : "pdf";
     if (kind === "pdf" && mime !== "application/pdf")
       throw new Error("El adjunto del plan debe ser PDF.");
     const id = crypto.randomUUID(),
@@ -1057,10 +1043,7 @@ export async function uploadFile(form: FormData): Promise<ActionResult> {
       path,
       name: file.name.slice(0, 200),
       kind,
-      pose:
-        kind === "photo"
-          ? z.enum(["front", "side", "back"]).parse(form.get("pose"))
-          : null,
+      pose: null,
       day: date.parse(form.get("day") || dayInZone(p.timezone)),
     };
     check(

@@ -5,3 +5,9 @@ AUTH_SECRET=
 FILE_SIGNING_KEY=
 MIGRATION_KEY=
 EMAIL_API_KEY=
+
+# Agenda y WhatsApp. Se configuran como secretos del Worker al activar sus proveedores.
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_TOKEN_KEY=
+TEXTMEFLOW_API_KEY=

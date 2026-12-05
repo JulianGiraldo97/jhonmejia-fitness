@@ -1,4 +1,5 @@
 "use client";
+import { AI_QUESTION_LENGTH } from "@/lib/coaching";
 import { useEffect, useState, useMemo, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -368,7 +369,7 @@ function AIChat({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="¿Cómo puedo ayudarte con tu plan?"
-            maxLength={3000}
+            maxLength={AI_QUESTION_LENGTH}
             rows={2}
             required
           />

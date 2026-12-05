@@ -153,12 +153,14 @@ export function ActionForm({
   label,
   className = "",
   onSuccess,
+  maxFileBytes = 3 * 1024 * 1024,
 }: {
   action: (form: FormData) => Promise<ActionResult>;
   children: ReactNode;
   label?: string;
   className?: string;
   onSuccess?: () => void;
+  maxFileBytes?: number;
 }) {
   const [pending, start] = useTransition(),
     [result, setResult] = useState<ActionResult | null>(null);
@@ -166,10 +168,10 @@ export function ActionForm({
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     for (const entry of data.values())
-      if (entry instanceof File && entry.size > 3 * 1024 * 1024) {
+      if (entry instanceof File && entry.size > maxFileBytes) {
         setResult({
           ok: false,
-          message: "El archivo supera los 3 MB. Elige un archivo más pequeño.",
+          message: `El archivo supera los ${maxFileBytes / (1024 * 1024)} MB. Elige un archivo más pequeño.`,
         });
         return;
       }

@@ -9,6 +9,7 @@ import {
   ChartNoAxesCombined,
   Camera,
   CalendarCheck,
+  CalendarDays,
   PlaySquare,
   Gift,
   Wallet,
@@ -39,6 +40,7 @@ const clientMenu: [string, string, LucideIcon][] = [
   ["progreso", "Mi progreso", ChartNoAxesCombined],
   ["fotos", "Fotos de progreso", Camera],
   ["seguimiento", "Seguimiento", CalendarCheck],
+  ["agenda", "Agenda", CalendarDays],
   ["academia", "Charlas y academia", PlaySquare],
   ["referidos", "Referidos", Gift],
   ["pagos", "Mis pagos", Wallet],
@@ -54,6 +56,7 @@ const staffMenu: [string, string, LucideIcon][] = [
   ["alimentacion", "Alimentación", Utensils],
   ["ejercicios", "Ejercicios", PlaySquare],
   ["seguimiento", "Seguimiento", CalendarCheck],
+  ["agenda", "Agenda", CalendarDays],
   ["mensajes", "Mensajes", MessageSquare],
   ["chat", "Consultas IA", Sparkles],
   ["academia", "Academia", PlaySquare],
@@ -80,8 +83,8 @@ export function Shell({
     [open, setOpen] = useState(false),
     [q, setQ] = useState("");
   useEffect(() => {
-    return subscribeToChanges(()=>router.refresh());
-  }, [profile.id, router]);
+    if (pathname.endsWith("/mensajes")) return subscribeToChanges(() => router.refresh());
+  }, [pathname, profile.id, router]);
   const staff = profile.role !== "client",
     base =
       profile.role === "superadmin" ? "/superadmin" : staff ? "/admin" : "/app";
