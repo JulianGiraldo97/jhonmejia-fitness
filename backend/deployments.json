@@ -1,0 +1,4 @@
+{
+  "staging": "https://fitness-coach-api-staging.julian09426.workers.dev",
+  "production": "https://fitness-coach-api-production.julian09426.workers.dev"
+}

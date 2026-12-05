@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import sharp from "sharp";
-import { adminDb, serverDb } from "@/lib/supabase/server";
+import { adminDb, serverDb } from "@/lib/backend/server";
 import { getProfile, requireProfile, requireStaff, homeFor } from "@/lib/auth";
 import {
   dayInZone,
@@ -224,7 +224,7 @@ export async function inviteUser(payload: unknown): Promise<ActionResult> {
       },
     });
     check(link.error);
-    if (!link.data.user || !link.data.properties?.hashed_token)
+    if (!link.data?.user || !link.data.properties?.hashed_token)
       throw new Error("No se pudo generar la invitación.");
     createdUser = link.data.user.id;
     if (input.role === "client") {
@@ -296,7 +296,7 @@ export async function renewInvitation(clientId: string): Promise<ActionResult> {
       options: { redirectTo: `${appUrl()}/auth/confirm?next=/activar` },
     });
     check(link.error);
-    if (!link.data.properties) throw new Error("No se pudo crear el enlace.");
+    if (!link.data?.properties) throw new Error("No se pudo crear el enlace.");
     return {
       ok: true,
       message: "Comparte este enlace de acceso de forma privada.",
@@ -332,7 +332,8 @@ export async function renewStaffInvitation(
       email: invite.email,
     });
     check(link.error);
-    if (!link.data.properties) throw new Error("No se pudo generar el enlace.");
+    if (!link.data?.properties)
+      throw new Error("No se pudo generar el enlace.");
     return {
       ok: true,
       message: "Comparte el enlace únicamente con el entrenador.",
@@ -390,11 +391,19 @@ export async function deleteClient(
   confirmation: string,
 ): Promise<ActionResult> {
   try {
-    await requireStaff();
+    const actor = await requireStaff();
     const c = await clientAccess(clientId);
     if (confirmation !== c.full_name)
       throw new Error("Debes escribir el nombre completo del asesorado.");
     const service = adminDb();
+    const authProfile = c.user_id
+      ? await service
+          .from("profiles")
+          .select("role")
+          .eq("id", c.user_id)
+          .single()
+      : null;
+    if (authProfile) check(authProfile.error);
     const { data: files, error } = await service
       .from("files")
       .select("path")
@@ -409,16 +418,10 @@ export async function deleteClient(
         ).error,
       );
     check((await service.from("clients").delete().eq("id", clientId)).error);
-    if (c.user_id) {
-      const { data: p } = await service
-        .from("profiles")
-        .select("role")
-        .eq("id", c.user_id)
-        .single();
-      if (p?.role === "client")
-        check((await service.auth.admin.deleteUser(c.user_id)).error);
-    }
-    return done("Asesorado eliminado.");
+    if (c.user_id && authProfile?.data?.role === "client")
+      check((await service.auth.admin.deleteUser(c.user_id)).error);
+    revalidatePath("/", "layout");
+    redirect(`${homeFor(actor)}/asesorados`);
   } catch (e) {
     return failure(e);
   }
@@ -583,7 +586,7 @@ export async function assignPlan(payload: unknown): Promise<ActionResult> {
       missingDocuments
         ? "Plan asignado. No se pudieron copiar todos los PDF; adjúntalos desde el plan del asesorado."
         : "Plan asignado. El historial se conserva.",
-      result.data,
+      result.data || undefined,
     );
   } catch (e) {
     return failure(e);

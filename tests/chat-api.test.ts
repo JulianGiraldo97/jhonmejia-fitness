@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   adminDb: vi.fn(),
 }));
 vi.mock("../src/lib/auth", () => ({ getProfile: mocks.getProfile }));
-vi.mock("../src/lib/supabase/server", () => ({
+vi.mock("../src/lib/backend/server", () => ({
   serverDb: mocks.serverDb,
   adminDb: mocks.adminDb,
 }));

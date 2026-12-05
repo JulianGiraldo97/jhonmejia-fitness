@@ -13,7 +13,6 @@ import {
   LoaderCircle,
   RotateCcw,
 } from "lucide-react";
-import { browserDb, subscribeWithSession } from "@/lib/supabase/browser";
 import { sendMessage, markRead } from "@/app/actions";
 import { SectionHeading, Notice, Empty } from "./ui";
 import { SelectClient } from "./modules";
@@ -101,31 +100,6 @@ function DirectChat({ data, client }: { data: Workspace; client: Client }) {
   useEffect(() => {
     if (unread) void markRead(client.id);
   }, [client.id, unread]);
-  useEffect(() => {
-    if (!process.env.NEXT_PUBLIC_SUPABASE_URL) return;
-    const db = browserDb();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const channel = db
-      .channel(`messages-${client.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "messages",
-          filter: `client_id=eq.${client.id}`,
-        },
-        () => {
-          clearTimeout(timer);
-          timer = setTimeout(() => router.refresh(), 150);
-        },
-      );
-    const disconnect = subscribeWithSession(db, channel);
-    return () => {
-      clearTimeout(timer);
-      disconnect();
-    };
-  }, [client.id, router]);
   return (
     <>
       <div className="chat-messages" aria-live="polite">

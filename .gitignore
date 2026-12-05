@@ -8,3 +8,7 @@ test-results/
 playwright-report/
 coverage/
 .DS_Store
+.cloudflare/
+.dev.vars*
+!backend/.dev.vars.example
+migration-private/

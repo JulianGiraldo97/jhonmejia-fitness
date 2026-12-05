@@ -1,66 +1,53 @@
-# Arquitectura
+# Arquitectura del backend Cloudflare
 
-La aplicación usa renderizado de servidor para cargar datos autorizados y componentes cliente para formularios, gráficos, temporizadores y chat. El navegador conserva la sesión mediante `@supabase/ssr`; `src/proxy.ts` renueva cookies y las operaciones vuelven a verificar el usuario con `getUser()`.
+La interfaz Next.js y sus acciones del servidor actúan como intermediario privado. Se pueden ejecutar en Vercel con Node.js 24. Las acciones validan la entrada y el rol; envían a Workers la clave del backend y el token de sesión obtenido de una cookie HttpOnly. El navegador nunca recibe la clave de la API, las credenciales de Cloudflare ni las de D1/R2.
 
-```mermaid
-flowchart LR
-  Usuario[Navegador] --> Next[Next.js en Vercel]
-  Next --> Auth[Supabase Auth]
-  Next --> DB[PostgreSQL y RLS]
-  Next --> Storage[Storage privado]
-  Usuario --> RT[Supabase Realtime con RLS]
-  Next --> Gateway[Vercel AI Gateway]
-  Gateway --> Modelo[Modelo configurable]
-```
+## Servicios
 
-## Límites de autorización
-
-- `profiles.role` procede de PostgreSQL, nunca de metadata o campos de formulario.
-- `requireProfile` exige cuenta y asesoría activas; `requireStaff` restringe operaciones administrativas. Las acciones validan IDs y relaciones antes de usar funciones administrativas.
-- RLS aplica el mismo aislamiento al acceso directo mediante Supabase: el asesorado ve sus registros; el entrenador, sus asesorados; el superadmin, todo.
-- Las columnas de rol/estado, pagos, notas privadas y respuestas del entrenador tienen restricciones adicionales. Las funciones privilegiadas internas viven en el esquema `private`, con `search_path` fijo y permisos explícitos.
-- La clave privilegiada solo se importa desde módulos `server-only`. La única clave visible en el navegador es la publishable key; RLS debe permanecer habilitado.
-- La cuenta inicial se provisiona por script fuera de la aplicación. Las invitaciones nuevas empiezan con rol `client`; la activación usa una invitación escrita por una acción administrativa, sin confiar en el navegador.
-
-## Entidades
-
-| Área | Tablas |
+| Responsabilidad | Implementación |
 |---|---|
-| Identidad | profiles, invitations, clients |
-| Biblioteca y planes | library_items, academy_assignments, plans |
-| Registros e historial | activity_logs, measurements, files |
-| Seguimiento | check_ins, coach_notes |
-| Conversaciones | messages, ai_conversations, ai_messages |
-| Academia | library_items, academy_progress |
-| Operación | payments, referrals, support_tickets, notifications, app_settings |
+| API | Cloudflare Worker, `backend/src/index.ts` |
+| Autenticación | Better Auth, tablas privadas `user`, `account`, `session`, `verification` en D1 |
+| Datos de asesoría | 20 tablas D1, compatibles con el modelo existente |
+| Permisos | predicados de propiedad y validación por operación en `policies.ts` y `database.ts` |
+| Archivos | binding R2 privado; procesamiento de fotos en el servidor Next.js |
+| Descarga | URL HMAC por ruta y caducidad, máximo cinco minutos |
+| Chat/notificaciones | persistencia D1 y stream SSE autenticado, revisión de cambios cada tres segundos |
+| IA | endpoint Next.js/AI SDK/Vercel AI Gateway; contexto, cuotas y persistencia D1 |
+| Recuperación de contraseña | token privado de un uso y envío desde el Worker mediante proveedor HTTP configurable |
 
-Los registros guardan el ID de la versión de plan. `superseded_on` establece cuándo deja de aplicarse una versión, manteniendo su contenido, periodo original y logs. La asignación se serializa por cliente/tipo en PostgreSQL y crea un snapshot. Los PDF se copian a una ruta independiente; un fallo de copia se informa y permite adjuntarlos desde el plan sin perder la asignación.
+Se usan bindings de D1 y R2 dentro del Worker; la aplicación no hace llamadas administrativas REST de Cloudflare para leer o modificar registros normales.
 
-Los eventos de mensajes, planes, revisiones, pagos y soporte generan notificaciones en triggers. El destinatario se deriva del asesorado y su entrenador, no de un ID enviado por el usuario. Mensajes y notificaciones se publican por Realtime. `read_at` es la única columna de mensaje que puede actualizar un destinatario.
+## Autorización
 
-## Archivos
+D1 no implementa RLS de PostgreSQL. Cada solicitud identifica la sesión con Better Auth y consulta el rol/estado actual de su perfil; los permisos no dependen de claims editables ni de roles enviados en el cuerpo. Los clientes acceden únicamente a su asesoría activa. Los entrenadores acceden a los clientes que tienen asignados. El superadmin tiene acceso global a los datos de la aplicación.
 
-El bucket `coach-private` es privado, con límite de 3 MB y tipos aprobados. Las rutas empiezan por el ID del asesorado, o por `library/ID` para recursos. Los metadatos pertenecen a un cliente o recurso, nunca a ambos. Los comprobantes deben pertenecer al mismo cliente que el cobro. El cambio a revisión se realiza dentro de la misma transacción que sus metadatos.
+La API de consultas admite únicamente las tablas del catálogo y columnas existentes. Identificadores y operadores están restringidos; los valores se envían como parámetros enlazados. Las tablas de credenciales, sesiones, tokens, contadores e importación no forman parte del catálogo público de consultas.
 
-`/api/files/[id]` verifica sesión y RLS, genera una URL de cinco minutos y responde sin caché. Las imágenes se decodifican, optimizan y guardan sin EXIF. Los adjuntos tienen límite suficiente para respetar el cuerpo máximo de las funciones de Vercel. Los límites aparecen antes de subir el archivo.
+Los predicados se incorporan al SQL antes de paginar, leer, actualizar o eliminar. Las inserciones validan la relación con el asesorado y el contenido. No se permite cambiar el propietario de registros existentes. Las notas son exclusivas del personal; los campos de respuesta/revisión no los puede escribir el asesorado. La elevación de rol durante activación exige una invitación pendiente emitida por personal autorizado.
 
-## IA
+El modo de servicio del intermediario continúa teniendo una identidad y propiedad verificadas. Solo habilita operaciones concretas: aceptación de invitaciones, actualización controlada de perfiles y persistencia del resultado IA. La clave de servidor por sí sola no concede una identidad de asesorado o entrenador.
 
-`POST /api/chat` recibe una consulta de texto, verifica sesión/rol/origen/tamaño y deriva el cliente desde su usuario. Una reserva transaccional bloquea duplicados, limita concurrencia y aplica la cuota diaria. El contexto contiene planes efectivos, ejercicios asignados aprobados, contenidos publicados accesibles e historial reciente de esa conversación.
+## Historial e integridad
 
-AI SDK devuelve streaming y el servidor consume el stream para persistir la respuesta incluso si el usuario navega a otra página. Un fallo marca la reserva como fallida. El modelo no recibe herramientas de escritura ni credenciales. Las consultas y respuestas se muestran como texto, sin ejecutar HTML del modelo. Consultar con Jhon prepara un mensaje que el usuario decide enviar al chat directo.
+La asignación de planes es un comando transaccional D1. Valida cliente, entrenador, plantilla, días y revisión, cierra los planes solapados y crea un snapshot nuevo. Un trigger impide editar el contenido de un snapshot. Los registros de actividad conservan su plan y se validan contra fechas efectivas, día y elementos programados. Los PDF se copian a rutas independientes; cambiar una plantilla no cambia los planes ya asignados.
 
-## Distribución del código
+Los comprobantes validan que el cobro pertenezca al mismo asesorado y que no esté pagado. El registro del archivo y el paso a revisión ocurren en la misma transacción SQLite. La aprobación o rechazo es manual. Los triggers generan las notificaciones a partir de la relación real entre asesorado y entrenador, sin permitir que el cliente elija destinatarios.
 
-- `src/app/actions.ts`: validación y operaciones del servidor.
-- `src/lib/auth.ts`, `src/lib/supabase`: sesión y clientes de Supabase.
-- `src/lib/domain.ts`: reglas de fechas, planes, gráficos y cumplimiento.
-- `src/lib/data.ts`: lectura paginada bajo RLS.
-- `src/components`: interfaz adaptable, editores y módulos.
-- `supabase/migrations`: esquema, índices, políticas, triggers y funciones.
-- `scripts`: migraciones, bootstrap y pruebas del entorno real.
-- `tests`: lógica, PostgreSQL, endpoint IA y navegador.
+Las reservas IA usan un contador y un identificador de solicitud dentro de una transacción. Rechazan duplicados, concurrencia y exceso diario. El historial se limita a la conversación autorizada. Solo el servidor puede persistir una respuesta y ninguna herramienta del asistente cambia entrenamientos o alimentación.
 
-## Límites operativos
+## Sesiones, enlaces y archivos
 
-Sin credenciales, el login explica que la plataforma aún no está disponible. Las estadísticas no usan datos de prueba. No hay cobro automático, WhatsApp integrado, correos de invitación automáticos ni análisis automático de grasa corporal: los cobros/recompensas se revisan manualmente, las invitaciones se comparten y los valores corporales se registran por el usuario o entrenador, según el alcance acordado.
+La cookie `fitness_session` es HttpOnly y SameSite Lax, con Secure en HTTPS. La sesión se valida en D1; cerrar sesión la revoca. Cambiar contraseña revoca las demás sesiones. El Worker no expone el manejador genérico de Better Auth ni un endpoint de registro público. Las invitaciones se emiten mediante un comando de personal y almacenan solo SHA-256 del token aleatorio. Su consumo es atómico y de un solo uso.
+
+Los buckets no tienen dominio público ni `r2.dev` habilitado. La creación de enlaces exige acceso tanto al prefijo como al registro de archivo. Se validan también las relaciones de plan/cobro. Las URLs firmadas permiten descarga temporal sin enviar cookies a R2. No se almacenan tokens en localStorage.
+
+Las solicitudes JSON y archivos están acotados antes de cargarse en memoria. Los objetos se copian y descargan por streaming. Los logs son estructurados, no incluyen cuerpos o secretos y ocultan las query strings de enlaces firmados. Logs y traces están habilitados en la configuración.
+
+## Separación de entornos
+
+Production y staging tienen Worker, D1, R2 y secretos distintos. Los bindings locales especifican `remote: false`. El ejecutor de integración genera otra configuración temporal, con bases y buckets locales independientes, y la elimina al terminar. Los E2E de interfaz usan fixtures expresamente protegidos y no añaden un acceso alternativo a producción.
+
+La importación inicial requiere, además de la clave del backend, una clave de migración independiente y `MIGRATION_ENABLED=true`. Solo acepta una base nueva y una repetición idéntica del mismo snapshot. Se comprueban conteos y SHA-256 de tablas, identidades y archivos. Este acceso queda deshabilitado en Production después del traslado. El bootstrap posterior usa la CLI autenticada de Cloudflare y está limitado al correo de Julian.
+
+El esquema Supabase anterior se conserva bajo `migration/supabase`; no forma parte del backend ejecutado. El proceso de rollback se describe en `migration-cloudflare.md`.

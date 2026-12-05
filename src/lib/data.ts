@@ -1,5 +1,5 @@
 import "server-only";
-import { serverDb } from "./supabase/server";
+import { serverDb } from "./backend/server";
 import { dayInZone, monday, type Workspace, type Profile } from "./domain";
 export async function loadWorkspace(
   profile: Profile,

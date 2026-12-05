@@ -1,0 +1,20 @@
+{
+  "name": "fitness-coach-backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "FITNESS_MIGRATION_ENABLED=true cf dev",
+    "build": "cf build",
+    "deploy": "cf deploy --no-provision",
+    "types": "cf workers types",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.0-rc.9",
+    "vite": "8.4.1"
+  },
+  "dependencies": {
+    "better-auth": "1.7.29",
+    "bcryptjs": "3.0.3"
+  }
+}

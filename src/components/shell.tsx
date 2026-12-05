@@ -28,7 +28,7 @@ import {
   ArrowUpRight,
   type LucideIcon,
 } from "lucide-react";
-import { browserDb, subscribeWithSession } from "@/lib/supabase/browser";
+import { subscribeToChanges } from "@/lib/backend/events";
 import { Logo, Modal, ButtonAction } from "./ui";
 import { signOut, readNotifications } from "@/app/actions";
 import type { Profile, Row } from "@/lib/domain";
@@ -80,29 +80,7 @@ export function Shell({
     [open, setOpen] = useState(false),
     [q, setQ] = useState("");
   useEffect(() => {
-    if (!process.env.NEXT_PUBLIC_SUPABASE_URL) return;
-    const db = browserDb();
-    let timer: ReturnType<typeof setTimeout>;
-    const channel = db
-      .channel(`notifications-${profile.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "notifications",
-          filter: `user_id=eq.${profile.id}`,
-        },
-        () => {
-          clearTimeout(timer);
-          timer = setTimeout(() => router.refresh(), 150);
-        },
-      );
-    const disconnect = subscribeWithSession(db, channel);
-    return () => {
-      clearTimeout(timer);
-      disconnect();
-    };
+    return subscribeToChanges(()=>router.refresh());
   }, [profile.id, router]);
   const staff = profile.role !== "client",
     base =

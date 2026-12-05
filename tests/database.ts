@@ -16,10 +16,10 @@ export async function database() {
     grant select,insert,delete on storage.objects to authenticated;
     create publication supabase_realtime;
   `);
-  for (const name of readdirSync("supabase/migrations")
+  for (const name of readdirSync("migration/supabase/migrations")
     .filter((f) => f.endsWith(".sql"))
     .sort())
-    await db.exec(readFileSync(`supabase/migrations/${name}`, "utf8"));
+    await db.exec(readFileSync(`migration/supabase/migrations/${name}`, "utf8"));
   return db;
 }
 export const ids = {

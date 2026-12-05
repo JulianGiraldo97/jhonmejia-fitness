@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import { configured, serverDb } from "./supabase/server";
+import { configured, serverDb } from "./backend/server";
 import type { Profile } from "./domain";
 export const getProfile = cache(async () => {
   if (!configured()) return null;
@@ -15,9 +15,10 @@ export const getProfile = cache(async () => {
     .from("profiles")
     .select("*")
     .eq("id", user.id)
-    .single();
+    .maybeSingle();
+  if (result.error?.status === 401) return null;
   if (result.error) throw new Error("No se pudo consultar tu perfil.");
-  return result.data as Profile;
+  return result.data as Profile | null;
 });
 export async function requireProfile() {
   const profile = await getProfile();

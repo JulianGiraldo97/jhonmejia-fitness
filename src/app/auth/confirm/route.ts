@@ -1,6 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import type { EmailOtpType } from "@supabase/supabase-js";
-import { configured, serverDb } from "@/lib/supabase/server";
+import { configured, serverDb } from "@/lib/backend/server";
 import { safeNext } from "@/lib/domain";
 export async function GET(request: NextRequest) {
   if (!configured())
@@ -16,20 +15,14 @@ export async function GET(request: NextRequest) {
     type = params.get("type"),
     code = params.get("code");
   let success = false;
-  if (
-    hash &&
-    type &&
-    ["invite", "recovery", "email", "magiclink"].includes(type)
-  ) {
+  if (hash && type && ["invite", "recovery"].includes(type)) {
     const { error } = await db.auth.verifyOtp({
       token_hash: hash,
-      type: type as EmailOtpType,
+      type,
     });
     success = !error;
-  } else if (code) {
-    const { error } = await db.auth.exchangeCodeForSession(code);
-    success = !error;
   }
+  void code;
   return NextResponse.redirect(
     new URL(
       success

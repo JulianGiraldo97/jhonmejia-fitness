@@ -1,33 +1,13 @@
-import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-export async function proxy(request: NextRequest) {
-  let response = NextResponse.next({ request });
+export function proxy(request: NextRequest) {
+  // Optimistic redirect only. Server operations verify the live session and ownership.
   if (
-    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
-    !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+    /^\/(app|admin|superadmin)(\/|$)/.test(request.nextUrl.pathname) &&
+    !request.cookies.get("fitness_session")
   )
-    return response;
-  const db = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-    {
-      cookies: {
-        getAll: () => request.cookies.getAll(),
-        setAll(values) {
-          values.forEach(({ name, value }) => request.cookies.set(name, value));
-          response = NextResponse.next({ request });
-          values.forEach(({ name, value, options }) =>
-            response.cookies.set(name, value, options),
-          );
-        },
-      },
-    },
-  );
-  await db.auth.getClaims();
-  return response;
+    return NextResponse.redirect(new URL("/login", request.url));
+  return NextResponse.next();
 }
 export const config = {
-  matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|images|fonts|.*\\.(?:svg|png|jpg|jpeg|webp|woff2)$).*)",
-  ],
+  matcher: ["/app/:path*", "/admin/:path*", "/superadmin/:path*"],
 };

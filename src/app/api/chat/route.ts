@@ -7,7 +7,7 @@ import {
   type ModelMessage,
 } from "ai";
 import { getProfile } from "@/lib/auth";
-import { serverDb, adminDb } from "@/lib/supabase/server";
+import { serverDb, adminDb } from "@/lib/backend/server";
 import { currentPlan, dayInZone, type Plan } from "@/lib/domain";
 export const runtime = "nodejs";
 export const maxDuration = 60;

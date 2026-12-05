@@ -1,0 +1,13 @@
+{
+  "accountId": "1675a397cdf43e62ef539f119345bd67",
+  "staging": {
+    "databaseId": "82443383-cd60-45e5-a243-9acae3588c4d",
+    "databaseName": "fitness-coach-staging",
+    "bucketName": "fitness-coach-private-staging"
+  },
+  "production": {
+    "databaseId": "17c5168b-9473-4f7c-bfaa-f94ed787af05",
+    "databaseName": "fitness-coach-production",
+    "bucketName": "fitness-coach-private-production"
+  }
+}

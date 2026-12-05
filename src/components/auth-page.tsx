@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { Logo } from "./ui";
 import { AuthForm } from "./auth-form";
-import { configured } from "@/lib/supabase/server";
+import { configured } from "@/lib/backend/server";
 export function AuthPage({
   mode = "login",
   error,

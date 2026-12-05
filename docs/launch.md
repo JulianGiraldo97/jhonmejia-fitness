@@ -1,21 +1,32 @@
-# Lanzamiento del entorno real
+# Lanzamiento
 
-Supabase está conectado al proyecto exclusivo `qmfynjbslwvqxntwdyou` de JulianGiraldo97 (Free, `us-east-1`). Las tres migraciones están aplicadas, el bucket es privado y Julian tiene su cuenta superadmin pendiente de elegir contraseña mediante el enlace local. Se verificaron Auth, aislamiento RLS, entrega Realtime, archivos firmados e invitaciones de un uso con cuentas temporales, eliminadas después. SMTP, AI Gateway y Vercel siguen pendientes. Ejecutar los recorridos restantes sobre un Preview conectado al entorno de pruebas correspondiente.
+Backend Cloudflare desplegado en staging y Production, con D1 y R2 separados. La app local apunta al Worker de Production. El frontend aún no está publicado en Vercel. El bootstrap de Julian requiere que el usuario abra su enlace privado y elija contraseña.
 
-La revisión remota no encontró problemas de seguridad en tablas/RLS. Queda un aviso de Auth: [protección contra contraseñas filtradas](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection) desactivada. Supabase rechazó activarla porque requiere Pro; se conservó Free sin contratar extras. Se exige contraseña de al menos 12 caracteres. Los únicos avisos de rendimiento restantes son índices todavía sin uso en esta base nueva.
+## Comprobado durante la migración
 
-1. Aplicar todas las migraciones y comprobar que todas las tablas públicas tienen RLS habilitado (`node scripts/manage.mjs check`). No exponer el esquema `private` en Data API.
-2. Crear Julian con el bootstrap seguro, entrar y generar una invitación para Jhon. Verificar activación, contraseña, cierre de sesión y reutilización rechazada del enlace.
-3. Crear dos asesorados de prueba. Abrir sesiones separadas: ninguno debe leer registros, fotos, archivos, pagos, mensajes ni IA del otro, incluso usando IDs conocidos. Ejecutar `FITNESS_LIVE_TESTS=1 npm run test:live` en desarrollo.
-4. Crear una plantilla, adjuntar un PDF y asignarla. Editar la plantilla y comprobar que la copia y PDF del asesorado no cambian. Registrar una sesión, crear una revisión con fecha efectiva posterior y consultar el historial anterior.
-5. Completar comidas, medidas, fotos por vista y una revisión semanal. Responder como Jhon; verificar notas privadas y notificaciones. Las fotos no deben abrirse con URLs públicas; los enlaces firmados deben caducar.
-6. Mantener dos navegadores abiertos y enviar mensajes en ambas direcciones. Confirmar Realtime, historial después de recargar, no leídos y lectura.
-7. Conectar AI Gateway y probar una consulta sobre el plan, una petición de modificarlo y una duda fuera de contexto. Revisar el historial como Jhon. Confirmar límite diario, solicitud simultánea rechazada, fallo de proveedor y reintento. Los planes deben conservarse sin modificaciones.
-8. Publicar academia para todos y para un solo asesorado. Comprobar favoritos, vistos, borradores ocultos y PDFs privados.
-9. Crear un cobro, adjuntar comprobante, rechazar y reenviar; confirmar después. Un cobro confirmado no debe volver a revisión al subir otro archivo. Probar referido atribuido al invitar y recompensa manual, y resolver un ticket de soporte.
-10. Configurar SMTP y plantilla de recuperación; probar el correo y enlace desde otro dispositivo. Verificar remitente y SPF/DKIM. Las invitaciones copiadas no envían correo automáticamente.
-11. Configurar dominios, URLs de Auth y variables separadas por entorno. Revisar cuotas, presupuesto de Gateway y backups del proyecto según el plan contratado. Publicar Production después de validar Preview.
+- Esquema y restricciones aplicados a D1 local, staging y Production.
+- Importación de la cuenta y configuración existentes, con conteos y fingerprints SHA-256 de las 20 tablas y de la identidad.
+- Better Auth: invitación de un solo uso, activación, contraseña, login y revocación de sesión.
+- Aislamiento entre asesorados, notas privadas, campos protegidos y bloqueo por rol.
+- Copia de datos de plantilla, revisión efectiva de planes y persistencia de registros anteriores.
+- Archivos R2 privados, enlaces firmados y rechazo de URLs manipuladas o caducadas.
+- Comprobantes, revisión y confirmación manual de pagos; un pago confirmado no se reabre.
+- Reserva IA, concurrencia e historial limitado al asesorado; no se consumió un modelo de pago.
+- SSE entre cliente y entrenador y persistencia de mensajes.
+- Recorrido Chromium sobre la interfaz conectada a staging: acciones de servidor, cookies HttpOnly, rutas de roles, alta y activación de asesorado y eliminación de perfil/credencial.
+- 34 E2E de escritorio/móvil con fixtures, tipos, lint y build. Pruebas de lógica/API y del esquema archivado de la fuente.
 
-Pruebas locales disponibles: `npm test` (reglas, PostgreSQL y errores de API IA) y `npm run test:e2e` (interfaz/recorridos y accesibilidad con fixtures aislados). No sustituyen los puntos de integración real anteriores.
+Las cuentas y registros de integración se eliminan al terminar. Los tests remotos usan staging; el ejecutor rechaza Production. Los ejemplos visuales de `docs` usan fixtures, no datos de asesorados reales.
 
-Auditoría de dependencias durante la implementación: `npm audit --omit=dev` no reportó vulnerabilidades de producción. La auditoría completa señaló el aviso de `braces` transitivo en el linter de Next; no existía una versión corregida disponible. Volver a auditar al actualizar dependencias, sin degradar Next para silenciar el aviso.
+## Antes de publicar la interfaz
+
+1. Abrir el enlace privado de Julian, establecer contraseña e invitar a Jhon con su correo real.
+2. Configurar el dominio/origen final tanto en `NEXT_PUBLIC_APP_URL` de Vercel como en `APP_ORIGIN` del Worker de ese entorno.
+3. Cargar la URL y clave de staging en Preview y las de Production solo en Production. No poner secretos en variables `NEXT_PUBLIC_`.
+4. Configurar `EMAIL_API_KEY` y un `EMAIL_FROM` verificado para recuperación; comprobar entrega y enlace con una cuenta de prueba autorizada. Las invitaciones compartidas no requieren email.
+5. Conectar AI Gateway, probar una consulta real sobre un plan aprobado y un error del proveedor. La reserva e identidad ya se probaron sin consumir modelos.
+6. Repetir el recorrido del frontend en su Preview y confirmar SSE, cargas de archivo y sesiones en HTTPS.
+7. Comprobar que `MIGRATION_ENABLED=false` en Production y que ambos buckets siguen privados.
+8. Revisar retención/backup de D1 y R2, cuotas y consumo de la cuenta compartida. No se contrató un nuevo plan durante la migración.
+
+La auditoría de dependencias de producción está limpia. Next.js y su linter se fijaron a 16.5.0 para corregir los avisos críticos detectados. Los avisos transitivos restantes corresponden a herramientas de desarrollo; revisar las actualizaciones de sus paquetes al mantener la CLI y el linter.

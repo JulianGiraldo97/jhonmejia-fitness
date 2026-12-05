@@ -1,0 +1,7 @@
+# Generate independent random values (at least 32 characters).
+# Keep .dev.vars private; copy only these keys to Wrangler/cf secrets for each environment.
+BACKEND_API_KEY=
+AUTH_SECRET=
+FILE_SIGNING_KEY=
+MIGRATION_KEY=
+EMAIL_API_KEY=
