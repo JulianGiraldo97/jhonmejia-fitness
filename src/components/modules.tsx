@@ -63,6 +63,7 @@ import {
   formatDate,
   money,
   labelStatus,
+  normalizeSearch,
   type Workspace,
   type Client,
 } from "@/lib/domain";
@@ -80,13 +81,13 @@ export function ClientList({
     [status, setStatus] = useState("all");
   const router = useRouter();
   const searchId = useId();
-  const query = q.trim().toLowerCase();
+  const query = normalizeSearch(q);
   const filtered = Boolean(query) || status !== "all";
   const today = dayInZone(data.profile.timezone);
   const clients = data.clients.filter(
     (c) =>
       (status === "all" || c.status === status) &&
-      `${c.full_name} ${c.email}`.toLowerCase().includes(query),
+      normalizeSearch(`${c.full_name} ${c.email}`).includes(query),
   );
   return (
     <>
@@ -1113,7 +1114,6 @@ export function Library({
                               client_id: client.id,
                               item_id: item.id,
                               favorite: !progress?.favorite,
-                              watched: Boolean(progress?.watched),
                             })
                           }
                         >
@@ -1127,7 +1127,6 @@ export function Library({
                             saveRecord("academy_progress", {
                               client_id: client.id,
                               item_id: item.id,
-                              favorite: Boolean(progress?.favorite),
                               watched: !progress?.watched,
                             })
                           }
@@ -1306,15 +1305,16 @@ export function Payments({
             <article className="card payment-card" key={r.id}>
               <div className="card-title">
                 <h2>{text(r.title)}</h2>
-                <span
-                  className={`badge ${r.status === "paid" ? "badge-green" : r.status === "review" ? "badge-yellow" : text(r.due_on) < today ? "badge-red" : ""}`}
-                >
-                  {r.status !== "paid" &&
-                  r.status !== "review" &&
-                  text(r.due_on) < today
-                    ? "Vencido"
-                    : labelStatus(text(r.status))}
-                </span>
+                <div className="payment-status">
+                  <span
+                    className={`badge ${r.status === "paid" ? "badge-green" : r.status === "review" ? "badge-yellow" : r.status === "rejected" ? "badge-red" : ""}`}
+                  >
+                    {r.status === "rejected" ? "Comprobante rechazado" : labelStatus(text(r.status))}
+                  </span>
+                  {r.status !== "paid" && r.status !== "review" && text(r.due_on) < today && (
+                    <span className="badge badge-red">Vencido</span>
+                  )}
+                </div>
               </div>
               <p className="muted">
                 {data.clients.find((c) => c.id === r.client_id)?.full_name}

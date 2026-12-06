@@ -2,6 +2,7 @@ import { z } from "zod";
 import { planDataSchema } from "../../src/lib/domain";
 import { rowById } from "./database";
 import { HttpError, id, staff, type Actor } from "./security";
+import { saveWorkoutProgress } from "./workouts";
 
 const date = z.iso.date();
 export async function command(
@@ -11,6 +12,8 @@ export async function command(
   raw: unknown,
   privileged: boolean,
 ) {
+  if (name === "save_workout_progress")
+    return saveWorkoutProgress(env, actor, raw);
   if (name === "assign_plan") {
     staff(actor);
     const p = z

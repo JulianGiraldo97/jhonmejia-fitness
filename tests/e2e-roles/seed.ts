@@ -152,3 +152,21 @@ export async function seedPlan(coach: Coach, client: ClientAccount, kind: "train
     p_data: data,
   }, coach.token);
 }
+
+export async function seedCalendar(coach: Coach, callDetails: string) {
+  const authorization = await api<{ url: string }>("/agenda/google-start", {}, coach.token);
+  // The isolated Worker's Google provider accepts a synthetic authorization code.
+  await api("/agenda/google-finish", {
+    code: "fixture-code",
+    state: new URL(authorization.url).searchParams.get("state"),
+  }, coach.token);
+  await api("/agenda/set-hours", {
+    coachId: coach.id,
+    windows: Array.from({ length: 7 }, (_, index) => ({
+      weekday: index + 1,
+      start: "09:00",
+      end: "11:00",
+    })),
+    callDetails,
+  }, coach.token);
+}

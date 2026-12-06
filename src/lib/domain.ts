@@ -116,6 +116,23 @@ export type ActionResult = {
   id?: string;
   url?: string;
 };
+export const workoutSetsSchema = z
+  .array(
+    z.object({
+      item_id: z.string(),
+      set: z.number().int().min(1).max(20),
+      weight: z.number().min(0).max(1000),
+      reps: z.number().int().min(0).max(1000),
+    }),
+  )
+  .max(600);
+export type WorkoutSet = z.infer<typeof workoutSetsSchema.element>;
+export type WorkoutData = { notes: string; sets: WorkoutSet[] };
+export type WorkoutChanges = {
+  notes?: { before: string; value: string };
+  sets?: { before: WorkoutSet[]; value: WorkoutSet[] };
+};
+export type WorkoutSaveResult = ActionResult & { conflict?: boolean };
 export const weekdays = [
   "Lunes",
   "Martes",
@@ -220,6 +237,17 @@ export const formatDate = (value: string) =>
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(value.length === 10 ? `${value}T12:00:00Z` : value));
+export function activityRegistrationMessage(day: string) {
+  return `El registro se habilita el ${formatDate(day)}.`;
+}
+export function normalizeSearch(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ");
+}
 export function videoEmbed(value: string): string | null {
   try {
     const url = new URL(value);

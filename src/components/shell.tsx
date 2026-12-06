@@ -32,7 +32,7 @@ import {
 import { subscribeToChanges } from "@/lib/backend/events";
 import { Logo, Modal, ButtonAction } from "./ui";
 import { signOut, readNotifications } from "@/app/actions";
-import type { Profile, Row } from "@/lib/domain";
+import { normalizeSearch, type Profile, type Row } from "@/lib/domain";
 const clientMenu: [string, string, LucideIcon][] = [
   ["", "Inicio", Home],
   ["entrenamiento", "Mi entrenamiento", Dumbbell],
@@ -65,14 +65,6 @@ const staffMenu: [string, string, LucideIcon][] = [
   ["soporte", "Soporte", LifeBuoy],
   ["configuracion", "Configuración", Settings],
 ];
-function normalizeSearch(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .trim()
-    .replace(/\s+/g, " ");
-}
 export function Shell({
   profile,
   notifications,

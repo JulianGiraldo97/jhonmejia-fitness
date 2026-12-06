@@ -6,10 +6,13 @@ import { PHOTO_BYTES } from "@/lib/coaching";
 import { adminDb, appOrigin, serverDb } from "@/lib/backend/server";
 import { getProfile, requireProfile, requireStaff, homeFor } from "@/lib/auth";
 import {
+  activityRegistrationMessage,
   dayInZone,
   planDataSchema,
   videoEmbed,
+  workoutSetsSchema,
   type ActionResult,
+  type WorkoutSaveResult,
 } from "@/lib/domain";
 const uuid = z.string().uuid();
 const date = z
@@ -687,43 +690,33 @@ export async function saveRecord(
           .object({
             client_id: uuid,
             item_id: uuid,
-            favorite: z.boolean(),
-            watched: z.boolean(),
+            favorite: z.boolean().optional(),
+            watched: z.boolean().optional(),
           })
+          .refine(
+            ({ favorite, watched }) => favorite !== undefined || watched !== undefined,
+            "No hay cambios en el recurso.",
+          )
           .parse(raw);
         conflict = "client_id,item_id";
         break;
       case "activity": {
         table = "activity_logs";
-        const { completed, ...activity } = z
+        const activity = z
           .object({
             client_id: uuid,
             plan_id: uuid,
             day: date,
-            kind: z.enum(["workout", "meal"]),
+            kind: z.literal("meal"),
             item_key: z.string().max(150),
             completed: z.boolean(),
             data: z.object({
               notes: optional,
-              sets: z
-                .array(
-                  z.object({
-                    item_id: z.string(),
-                    set: z.number().int().min(1).max(20),
-                    weight: z.number().min(0).max(1000),
-                    reps: z.number().int().min(0).max(1000),
-                  }),
-                )
-                .max(600)
-                .default([]),
+              sets: workoutSetsSchema.default([]),
             }),
           })
           .parse(raw);
-        // Progress saves leave workout completion to the stored value or insert default.
-        record =
-          activity.kind === "workout" && !completed
-            ? activity
-            : { ...activity, completed };
+        record = activity;
         const { data: p, error } = await db
           .from("plans")
           .select("*")
@@ -735,10 +728,11 @@ export async function saveRecord(
           !p ||
           (p.superseded_on && activity.day >= p.superseded_on) ||
           activity.day < p.starts_on ||
-          activity.day > p.ends_on ||
-          activity.day > dayInZone(actor.timezone)
+          activity.day > p.ends_on
         )
           throw new Error("El plan no está activo para esta fecha.");
+        if (activity.day > dayInZone(actor.timezone))
+          throw new Error(activityRegistrationMessage(activity.day));
         conflict = "client_id,plan_id,day,kind,item_key";
         break;
       }
@@ -756,6 +750,21 @@ export async function saveRecord(
     return done("Registro guardado.", r.data?.id);
   } catch (e) {
     return failure(e);
+  }
+}
+export async function saveWorkoutProgress(payload: unknown): Promise<WorkoutSaveResult> {
+  try {
+    await requireProfile();
+    const db = await serverDb();
+    const { data, error } = await db.rpc("save_workout_progress", payload);
+    if (error?.status === 409) {
+      revalidatePath("/", "layout");
+      return { ok: false, conflict: true, message: error.message };
+    }
+    check(error);
+    return done("Registro guardado.", data ?? undefined);
+  } catch (error) {
+    return failure(error);
   }
 }
 export async function reviewRecord(

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useTransition } from "react";
+import { startTransition, useState, useEffect } from "react";
 import {
   Dumbbell,
   Utensils,
@@ -17,8 +17,9 @@ import {
 import { Empty, Modal, Notice, SectionHeading, ButtonAction } from "./ui";
 import { PlanEditorModal, Upload, FileList } from "./editors";
 import { PlanDocumentEditor } from "./plan-document";
-import { saveRecord, removeRecord } from "@/app/actions";
+import { saveRecord, removeRecord, saveWorkoutProgress } from "@/app/actions";
 import {
+  activityRegistrationMessage,
   currentPlan,
   dayInZone,
   weekday,
@@ -29,7 +30,9 @@ import {
   type Workspace,
   type Plan,
   type Row,
-  type ActionResult,
+  type WorkoutChanges,
+  type WorkoutData,
+  type WorkoutSaveResult,
 } from "@/lib/domain";
 export function Video({ url, title }: { url: string; title: string }) {
   const embed = videoEmbed(url);
@@ -102,25 +105,38 @@ function RestTimer() {
     </div>
   );
 }
+type WorkoutDraft = {
+  changes: WorkoutChanges;
+  pending: boolean;
+  result: WorkoutSaveResult | null;
+};
+const emptyWorkoutDraft: WorkoutDraft = { changes: {}, pending: false, result: null };
+
 function WorkoutSession({
   plan,
   day,
   logs,
+  readOnly,
+  draft,
+  updateDraft,
 }: {
   plan: Plan;
   day: string;
   logs: Row[];
+  readOnly: boolean;
+  draft: WorkoutDraft;
+  updateDraft: (update: (draft: WorkoutDraft) => WorkoutDraft) => void;
 }) {
   const routine = plan.data.days.find((d) => d.day === weekday(day))!;
   const log = logs.find(
     (l) => l.plan_id === plan.id && l.day === day && l.kind === "workout",
   );
-  type SetLog = { item_id: string; set: number; weight: number; reps: number };
-  const saved = log?.data as { sets?: SetLog[]; notes?: string } | undefined;
-  const [sets, setSets] = useState<SetLog[]>(saved?.sets || []),
-    [notes, setNotes] = useState(saved?.notes || ""),
-    [pending, start] = useTransition(),
-    [result, setResult] = useState<ActionResult | null>(null);
+  const saved = log?.data as Partial<WorkoutData> | undefined;
+  const savedSets = saved?.sets ?? [];
+  const savedNotes = saved?.notes ?? "";
+  const { changes, pending, result } = draft;
+  const sets = changes.sets?.value ?? savedSets;
+  const notes = changes.notes?.value ?? savedNotes;
   const exerciseCount = routine.items.length;
   function value(itemId: string, index: number, key: "weight" | "reps") {
     return (
@@ -133,31 +149,52 @@ function WorkoutSession({
     key: "weight" | "reps",
     val: number,
   ) {
-    setSets((prev) => {
-      const row = prev.find((s) => s.item_id === itemId && s.set === index) || {
+    updateDraft((current) => {
+      const previous = current.changes.sets?.value ?? savedSets;
+      const position = previous.findIndex((s) => s.item_id === itemId && s.set === index);
+      const row = previous[position] ?? {
         item_id: itemId,
         set: index,
         weight: 0,
         reps: 0,
       };
-      return [
-        ...prev.filter((s) => s.item_id !== itemId || s.set !== index),
-        { ...row, [key]: val },
-      ];
+      const value = [...previous];
+      value[position < 0 ? previous.length : position] = { ...row, [key]: val };
+      return {
+        ...current,
+        changes: {
+          ...current.changes,
+          sets: {
+            before: current.changes.sets?.before ?? savedSets,
+            value,
+          },
+        },
+      };
     });
   }
   function save(completed: boolean) {
-    start(async () => {
-      const r = await saveRecord("activity", {
-        client_id: plan.client_id,
-        plan_id: plan.id,
-        day,
-        kind: "workout",
-        item_key: "session",
-        completed,
-        data: { sets, notes },
-      });
-      setResult(r);
+    updateDraft((current) => ({ ...current, pending: true, result: null }));
+    startTransition(async () => {
+      let saved: WorkoutSaveResult;
+      try {
+        saved = await saveWorkoutProgress({
+          client_id: plan.client_id,
+          plan_id: plan.id,
+          day,
+          completed,
+          changes,
+        });
+      } catch {
+        saved = {
+          ok: false,
+          message: "Se interrumpió la conexión. Inténtalo de nuevo.",
+        };
+      }
+      updateDraft((current) => ({
+        changes: saved.ok ? {} : current.changes,
+        pending: false,
+        result: saved,
+      }));
     });
   }
   return (
@@ -177,7 +214,7 @@ function WorkoutSession({
           </span>
         )}
       </div>
-      <RestTimer />
+      {!readOnly && <RestTimer />}
       <div className="exercise-list">
         {routine.items.map((item, i) => (
           <article className="card exercise-card" key={item.id}>
@@ -225,6 +262,8 @@ function WorkoutSession({
                     aria-label={`${item.title}, serie ${index + 1}, peso en kg`}
                     placeholder="0"
                     value={value(item.id, index + 1, "weight")}
+                    readOnly={readOnly}
+                    disabled={pending}
                     onChange={(e) =>
                       change(
                         item.id,
@@ -241,6 +280,8 @@ function WorkoutSession({
                     aria-label={`${item.title}, serie ${index + 1}, repeticiones`}
                     placeholder={item.reps}
                     value={value(item.id, index + 1, "reps")}
+                    readOnly={readOnly}
+                    disabled={pending}
                     onChange={(e) =>
                       change(item.id, index + 1, "reps", Number(e.target.value))
                     }
@@ -256,33 +297,55 @@ function WorkoutSession({
           <span>¿Cómo te fue hoy?</span>
           <textarea
             value={notes}
-            onChange={(e) => setNotes(e.target.value)}
+            readOnly={readOnly}
+            disabled={pending}
+            onChange={(e) => {
+              const value = e.target.value;
+              updateDraft((current) => ({
+                ...current,
+                changes: {
+                  ...current.changes,
+                  notes: { before: current.changes.notes?.before ?? savedNotes, value },
+                },
+              }));
+            }}
             rows={3}
             maxLength={5000}
             placeholder="Sensaciones, cargas y dudas para Jhon…"
           />
         </label>
         <Notice result={result} />
-        <div className="form-actions">
-          <button
-            disabled={pending}
-            type="button"
-            className="btn btn-outline"
-            onClick={() => save(false)}
-          >
-            <Save size={17} />
-            Guardar avance
-          </button>
-          <button
-            disabled={pending}
-            type="button"
-            className="btn btn-primary"
-            onClick={() => save(true)}
-          >
-            <CheckCircle2 size={17} />
-            {pending ? "Guardando…" : "Finalizar entrenamiento"}
-          </button>
-        </div>
+        {!readOnly && (
+          <div className="form-actions">
+            {result?.conflict && (
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => updateDraft(() => emptyWorkoutDraft)}
+              >
+                Descartar borrador y ver el registro guardado
+              </button>
+            )}
+            <button
+              disabled={pending}
+              type="button"
+              className="btn btn-outline"
+              onClick={() => save(false)}
+            >
+              <Save size={17} />
+              Guardar avance
+            </button>
+            <button
+              disabled={pending}
+              type="button"
+              className="btn btn-primary"
+              onClick={() => save(true)}
+            >
+              <CheckCircle2 size={17} />
+              {pending ? "Guardando…" : "Finalizar entrenamiento"}
+            </button>
+          </div>
+        )}
       </div>
     </>
   );
@@ -303,6 +366,7 @@ export function DailyPlan({
     today = dayInZone(data.profile.timezone),
     [day, setDay] = useState(today),
     training = kind === "training";
+  const [workoutDrafts, setWorkoutDrafts] = useState<Record<string, WorkoutDraft>>({});
   if (staff && !client) {
     const templates = data.library.filter((l) => l.kind === `${kind}_template`);
     return (
@@ -392,6 +456,8 @@ export function DailyPlan({
     );
   const plan = currentPlan(data.plans, client.id, kind, day),
     routine = plan?.data.days.find((d) => d.day === weekday(day));
+  const readOnly = day > today;
+  const workoutKey = `${plan?.id}:${day}`;
   const week = monday(day);
   const shift = (n: number) => {
     const d = new Date(`${day}T12:00:00Z`);
@@ -491,7 +557,7 @@ export function DailyPlan({
         >
           <ArrowLeft size={18} />
         </button>
-        <div className="week-days">
+        <div className="week-days" role="group" aria-label="Días de la semana">
           {weekdays.map((name, i) => {
             const date = new Date(`${week}T12:00:00Z`);
             date.setUTCDate(date.getUTCDate() + i);
@@ -500,6 +566,9 @@ export function DailyPlan({
               <button
                 key={name}
                 className={`${value === day ? "active" : ""} ${value === today ? "is-today" : ""}`}
+                aria-label={`${name}, ${formatDate(value)}`}
+                aria-pressed={value === day}
+                aria-current={value === today ? "date" : undefined}
                 onClick={() => setDay(value)}
               >
                 <span>{name.slice(0, 3)}</span>
@@ -517,6 +586,11 @@ export function DailyPlan({
           <ArrowRight size={18} />
         </button>
       </div>
+      {plan && readOnly && (
+        <p className="card compact muted" role="status">
+          Modo consulta. {activityRegistrationMessage(day)}
+        </p>
+      )}
       {plan && files.length > 0 && (
         <div className="card compact">
           <FileList viewer={data.profile} files={files} />
@@ -552,10 +626,18 @@ export function DailyPlan({
         </div>
       ) : training ? (
         <WorkoutSession
-          key={`${plan!.id}-${day}`}
+          key={workoutKey}
           plan={plan!}
           day={day}
           logs={data.logs}
+          readOnly={readOnly}
+          draft={workoutDrafts[workoutKey] ?? emptyWorkoutDraft}
+          updateDraft={(update) => {
+            setWorkoutDrafts((drafts) => ({
+              ...drafts,
+              [workoutKey]: update(drafts[workoutKey] ?? emptyWorkoutDraft),
+            }));
+          }}
         />
       ) : (
         <>
@@ -618,24 +700,26 @@ export function DailyPlan({
                       <b>{item.fat} g</b>Grasas
                     </span>
                   </div>
-                  <ButtonAction
-                    action={() =>
-                      saveRecord("activity", {
-                        client_id: client.id,
-                        plan_id: plan!.id,
-                        day,
-                        kind: "meal",
-                        item_key: item.id,
-                        completed: !completed,
-                        data: { notes: "", sets: [] },
-                      })
-                    }
-                  >
-                    <CheckCircle2 size={17} />
-                    {completed
-                      ? "Comida registrada · desmarcar"
-                      : "Marcar como realizada"}
-                  </ButtonAction>
+                  {!readOnly && (
+                    <ButtonAction
+                      action={() =>
+                        saveRecord("activity", {
+                          client_id: client.id,
+                          plan_id: plan!.id,
+                          day,
+                          kind: "meal",
+                          item_key: item.id,
+                          completed: !completed,
+                          data: { notes: "", sets: [] },
+                        })
+                      }
+                    >
+                      <CheckCircle2 size={17} />
+                      {completed
+                        ? "Comida registrada · desmarcar"
+                        : "Marcar como realizada"}
+                    </ButtonAction>
+                  )}
                 </article>
               );
             })}

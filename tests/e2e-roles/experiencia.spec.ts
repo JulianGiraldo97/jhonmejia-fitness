@@ -361,9 +361,10 @@ test.describe("experiencia de uso", { tag: "@auditoria" }, () => {
 
     await olderTab.getByLabel("¿Cómo te fue hoy?").fill("Nota desde otra pestaña.");
     await olderTab.getByRole("button", { name: "Guardar avance" }).click();
-    await expect(main(olderTab).getByRole("status").filter({ hasText: "Registro guardado." })).toBeVisible();
+    await expect(main(olderTab).getByRole("alert")).toContainText("La sesión cambió en otra pestaña.");
+    await expect(olderTab.getByLabel("¿Cómo te fue hoy?")).toHaveValue("Nota desde otra pestaña.");
     await page.reload();
-    await expect(page.getByLabel("¿Cómo te fue hoy?")).toHaveValue("Nota desde otra pestaña.");
+    await expect(page.getByLabel("¿Cómo te fue hoy?")).toHaveValue("Corrijo la nota de la sesión.");
     await expect(completed).toBeVisible();
   });
 });
