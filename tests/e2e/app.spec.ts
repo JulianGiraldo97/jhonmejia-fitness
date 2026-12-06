@@ -112,6 +112,67 @@ test("búsqueda, filtros e invitación de asesorados", async ({ page }) => {
   await page.getByRole("button", { name: "Cerrar", exact: true }).click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
 });
+test("invitación con la lista visible y sin desbordamiento", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/qa-preview?role=coach&section=clients");
+  await expect(page.getByRole("table")).toBeVisible();
+  const viewport = page.viewportSize()!;
+  await expect
+    .poll(() => page.locator("html").evaluate((root) => root.scrollWidth))
+    .toBeLessThanOrEqual(viewport.width);
+
+  await page
+    .getByRole("button", { name: "Invitar asesorado", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Invitar asesorado" });
+  await dialog.getByLabel("Nombre completo").fill("Asesorado de prueba");
+  await dialog.getByLabel("Correo electrónico").fill("invitacion@test.invalid");
+  const submit = dialog.getByRole("button", { name: "Crear invitación" });
+  await page.route(
+    (url) => url.pathname === "/qa-preview",
+    (route) => route.request().method() === "POST" ? route.abort() : route.continue(),
+  );
+  await Promise.all([
+    page.waitForRequest(
+      (request) =>
+        request.method() === "POST" &&
+        new URL(request.url()).pathname === "/qa-preview",
+    ),
+    testInfo.project.name === "mobile" ? submit.tap() : submit.click(),
+  ]);
+});
+
+for (const [section, title, pdf] of [
+  ["training", "entrenamiento", "Rutina de prueba.pdf"],
+  ["nutrition", "alimentación", "Menú de prueba.pdf"],
+]) {
+  test(`contraste del plan vigente de ${title}`, async ({ page }) => {
+    await page.goto(`/qa-preview?section=${section}`);
+    await expect(page.getByRole("link", { name: pdf, exact: true })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const { violations } = await new AxeBuilder({ page })
+      .withRules(["color-contrast"])
+      .analyze();
+    expect(
+      violations.flatMap(({ nodes }) => nodes.map(({ target }) => target)),
+    ).toEqual([]);
+  });
+}
+
+test("Configuración identifica los servicios de Cloudflare", async ({ page }) => {
+  await page.goto("/qa-preview?role=superadmin&section=settings");
+  const services = page.locator("section").filter({
+    has: page.getByRole("heading", { name: "Servicios de la plataforma", exact: true }),
+  });
+  await expect(services.locator("strong")).toHaveText([
+    "Better Auth · Cloudflare D1",
+    "Cloudflare Workers",
+    "Cloudflare R2 privado",
+    "Workers AI",
+  ]);
+});
+
 test("rutina, cargas, descanso y alimentación diaria", async ({ page }) => {
   await page.goto("/qa-preview?section=training");
   await expect(

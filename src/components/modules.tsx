@@ -1774,21 +1774,23 @@ export function SettingsPage({ data }: { data: Workspace }) {
           <div className="service-list">
             <span>
               <ShieldCheck />
-              Autenticación y base de datos<strong>Supabase</strong>
+              Autenticación y base de datos
+              <strong>Better Auth · Cloudflare D1</strong>
             </span>
             <span>
               <Settings />
-              Despliegue<strong>Vercel · Node.js 24</strong>
+              Despliegue<strong>Cloudflare Workers</strong>
+            </span>
+            <span>
+              <Paperclip />
+              Almacenamiento de archivos<strong>Cloudflare R2 privado</strong>
             </span>
             <span>
               <MessageSquare />
-              Asistente IA<strong>AI Gateway</strong>
+              Asistente IA<strong>Workers AI</strong>
             </span>
           </div>
-          <p className="help">
-            Las credenciales y el modelo de IA se gestionan mediante variables
-            de entorno del servidor. Nunca se muestran aquí.
-          </p>
+          <p className="help">Las credenciales se gestionan en el servidor.</p>
         </section>
       )}
     </>

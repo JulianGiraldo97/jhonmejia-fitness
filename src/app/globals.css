@@ -1661,6 +1661,8 @@ fieldset {
   padding: 0 22px;
 }
 .table-scroll {
+  /* Keep visually hidden column labels within the scrolling region. */
+  position: relative;
   overflow-x: auto;
 }
 table {
@@ -1985,7 +1987,7 @@ details.history-row p {
 }
 .file-list a {
   overflow-wrap: anywhere;
-  color: #6b8846;
+  color: #56614c;
   text-decoration: underline;
 }
 .file-list .btn {
@@ -2100,7 +2102,7 @@ details.history-row p {
 .exercise-number {
   font-family: var(--font-heading);
   font-size: 35px;
-  color: #c6d3ac;
+  color: #6b8846;
   line-height: 1;
 }
 .exercise-heading > div {

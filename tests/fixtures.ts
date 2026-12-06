@@ -36,7 +36,7 @@ export function fixture(role: Profile["role"] = "client"): Workspace {
             id: "10000000-0000-4000-8000-000000000001",
             full_name: "Julian Giraldo",
             role,
-            email: "julian09426@gmail.com",
+            email: "julian@test.invalid",
           }
         : {
             ...coach,
@@ -47,6 +47,8 @@ export function fixture(role: Profile["role"] = "client"): Workspace {
           };
   const training = emptyPlan(),
     nutrition = emptyPlan();
+  const trainingId = "50000000-0000-4000-8000-000000000001";
+  const nutritionId = "50000000-0000-4000-8000-000000000002";
   for (const day of training.days) {
     day.title = "Pierna y glúteos";
     day.items = [
@@ -127,7 +129,7 @@ export function fixture(role: Profile["role"] = "client"): Workspace {
     ],
     plans: [
       {
-        id: "50000000-0000-4000-8000-000000000001",
+        id: trainingId,
         client_id: client.id,
         kind: "training",
         title: "Fuerza e hipertrofia",
@@ -138,7 +140,7 @@ export function fixture(role: Profile["role"] = "client"): Workspace {
         template_id: null,
       },
       {
-        id: "50000000-0000-4000-8000-000000000002",
+        id: nutritionId,
         client_id: client.id,
         kind: "nutrition",
         title: "Alimentación para tu objetivo",
@@ -190,11 +192,26 @@ export function fixture(role: Profile["role"] = "client"): Workspace {
     aiConversations: [],
     aiMessages: [],
     notes: [],
-    files: [],
+    files: [
+      {
+        id: "70000000-0000-4000-8000-000000000001",
+        client_id: client.id,
+        plan_id: trainingId,
+        kind: "pdf",
+        name: "Rutina de prueba.pdf",
+      },
+      {
+        id: "70000000-0000-4000-8000-000000000002",
+        client_id: client.id,
+        plan_id: nutritionId,
+        kind: "pdf",
+        name: "Menú de prueba.pdf",
+      },
+    ],
     logs: [40, 45, 50].map((weight, i) => ({
       id: `load${i}`,
       client_id: client.id,
-      plan_id: "50000000-0000-4000-8000-000000000001",
+      plan_id: trainingId,
       day: `2026-09-${String(i * 7 + 1).padStart(2, "0")}`,
       kind: "workout",
       completed: true,

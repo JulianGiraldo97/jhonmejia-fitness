@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
+import { dayInZone } from "../src/lib/domain.ts";
 
 if (process.env.FITNESS_LIVE_TESTS !== "1")
   throw new Error(
@@ -514,7 +515,10 @@ try {
   assert.equal(photos.length, 1);
   objects.push(photos[0].path);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const [clientProfile] = ok(
+    await query(a.token, "profiles", "select", undefined, [eq("id", a.id)]),
+  );
+  const today = dayInZone(clientProfile.timezone);
   const lastDay = "2099-01-01";
   const docPlan = ok(await api("/commands/assign_plan", {
     p_client_id: a.clientId, p_kind: "training", p_title: "Rutina vigente", p_start: today, p_end: lastDay, p_data: data,
