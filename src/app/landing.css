@@ -1,10 +1,10 @@
 @font-face {
   font-family: "Promo Oswald";
-  src: url("/fonts/oswald.ttf") format("truetype");
+  src: url("/fonts/oswald.woff2") format("woff2");
   font-display: swap;
   font-weight: 200 700;
 }
-.promo { --ink: #111217; --paper: #f4f2e8; --accent: #ffe500; background: var(--ink); color: var(--paper); font-family: system-ui, sans-serif; line-height: 1.5; }
+.promo { --ink: #111217; --paper: #f4f2e8; --accent: #ffe500; --promo-heading: var(--font-oswald, "Promo Oswald"), system-ui, sans-serif; background: var(--ink); color: var(--paper); font-family: system-ui, sans-serif; line-height: 1.5; }
 body.promo { margin: 0; }
 .promo *, .promo *::before, .promo *::after { box-sizing: border-box; }
 .promo a { color: inherit; }
@@ -14,13 +14,13 @@ body.promo { margin: 0; }
 .promo-header, .promo-hero-inner, .promo-coaching, .promo-footer { max-width: 76rem; margin-inline: auto; padding-inline: clamp(1.25rem, 5vw, 4rem); }
 .promo-header, .promo-footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 5rem; }
 .promo-brand { display: flex; align-items: center; gap: .65rem; text-decoration: none; line-height: 1.1; }
-.promo-brand > span { background: var(--accent); color: var(--ink); padding: .38rem .55rem; font: 700 1.45rem/1 "Promo Oswald", system-ui, sans-serif; }
+.promo-brand > span { background: var(--accent); color: var(--ink); padding: .38rem .55rem; font: 700 1.45rem/1 var(--promo-heading); }
 .promo-brand small { display: block; margin-top: .25rem; color: #b9b9bd; font-size: .73rem; font-weight: 500; }
 .promo-login { padding: .6rem .8rem; border: 1px solid #68696f; border-radius: .3rem; font-size: .875rem; text-decoration: none; white-space: nowrap; }
 .promo a:hover { text-decoration: underline; }
 .promo-hero { border-block: 1px solid #393a40; background: linear-gradient(90deg,#111217 0%,#111217ed 31%,#1112172b 87%), url("/images/gym-hero.webp") center 43% / cover no-repeat; }
 .promo-hero-inner { min-height: min(37rem, 74vh); padding-block: clamp(3.8rem, 11vw, 8rem); }
-.promo h1, .promo h2, .promo h3 { font-family: "Promo Oswald", system-ui, sans-serif; margin: 0; }
+.promo h1, .promo h2, .promo h3 { font-family: var(--promo-heading); margin: 0; }
 .promo h1 { font-size: clamp(3.2rem, 9vw, 7.2rem); font-weight: 700; line-height: .99; letter-spacing: -.035em; text-transform: uppercase; }
 .promo h1 em { color: var(--accent); font-style: normal; }
 .promo-hero-inner > p { max-width: 32rem; margin-block: 1.25rem; font-size: clamp(1rem, 2vw, 1.2rem); }

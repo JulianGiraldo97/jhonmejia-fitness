@@ -827,6 +827,9 @@ fieldset {
   flex-direction: column;
   gap: 3px;
 }
+.nav-label-mobile {
+  display: none;
+}
 .nav-item {
   display: flex;
   align-items: center;
@@ -926,6 +929,7 @@ fieldset {
   font-weight: 600;
 }
 .global-search {
+  position: relative;
   margin-left: auto;
   display: flex;
   align-items: center;
@@ -950,6 +954,19 @@ fieldset {
   line-height: 16px;
   width: 17px;
   text-align: center;
+}
+.global-search-status {
+  position: absolute;
+  top: calc(100% + 6px);
+  inset-inline: 0;
+}
+.global-search-status > p {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px #14161412;
+  font-size: 12px;
+  padding: 10px 12px;
 }
 .topbar-actions {
   display: flex;
@@ -1619,13 +1636,20 @@ fieldset {
 /* Records, editors and daily plans */
 .list-toolbar {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 15px;
   margin-bottom: 20px;
 }
-.list-toolbar > .search-field {
+.client-list-search {
   flex: 1;
   max-width: 420px;
+  display: grid;
+  gap: 5px;
+}
+.client-list-search > label {
+  color: #42493c;
+  font-size: 12px;
+  font-weight: 600;
 }
 .search-field {
   display: flex;
@@ -1644,12 +1668,23 @@ fieldset {
   width: 100%;
   font-size: 12px;
 }
+.search-field input::placeholder {
+  color: #56614c;
+  opacity: 1;
+}
+.search-field:focus-within {
+  outline: 2px solid #b0a020;
+  outline-offset: 2px;
+}
 .list-toolbar select {
   width: auto;
   min-width: 170px;
   font-size: 13px;
 }
 .list-toolbar > span {
+  align-self: flex-end;
+  align-content: center;
+  min-height: 43px;
   font-size: 12px;
   color: #56614c;
   margin-left: auto;
@@ -1714,6 +1749,9 @@ tr:last-child td {
 }
 .plan-icons .assigned {
   color: #56614c;
+}
+.client-list-mobile-label {
+  display: none;
 }
 .client-shortcuts {
   display: grid;
@@ -2994,12 +3032,14 @@ details.history-row p {
 }
 @media (max-width: 760px) {
   .sidebar {
+    visibility: hidden;
     transform: translateX(-100%);
     width: 255px;
     padding-top: 22px;
     transition: transform 0.2s;
   }
   .sidebar.is-open {
+    visibility: visible;
     transform: translateX(0);
   }
   .sidebar-logo {
@@ -3012,6 +3052,12 @@ details.history-row p {
     font-size: 12px;
     min-height: 44px;
     padding: 12px;
+  }
+  .nav-label-mobile {
+    display: inline;
+  }
+  .nav-label-desktop {
+    display: none;
   }
   .sidebar-close {
     display: flex;
@@ -3274,7 +3320,7 @@ details.history-row p {
     flex-wrap: wrap;
     gap: 10px;
   }
-  .list-toolbar > .search-field {
+  .client-list-search {
     max-width: none;
     flex-basis: 100%;
   }
@@ -3291,6 +3337,87 @@ details.history-row p {
   .table-scroll th,
   .table-scroll td {
     padding: 13px 16px;
+  }
+  .client-list-card {
+    padding: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+  .client-list-card .table-scroll {
+    overflow: visible;
+  }
+  .client-list-table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .client-list-table,
+  .client-list-table tbody {
+    display: grid;
+    gap: 10px;
+  }
+  .client-list-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "person status action"
+      "plans plans plans"
+      "goal since since";
+    align-items: center;
+    gap: 8px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 12px;
+  }
+  .client-list-table td {
+    padding: 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .client-list-person {
+    grid-area: person;
+  }
+  .client-list-person .avatar {
+    display: none;
+  }
+  .client-list-status {
+    grid-area: status;
+  }
+  .client-list-action {
+    grid-area: action;
+  }
+  .client-list-action .icon-btn {
+    width: 40px;
+    height: 40px;
+    background: #f4f5f0;
+  }
+  .client-list-plans {
+    grid-area: plans;
+  }
+  .client-list-plans .plan-icons {
+    display: inline-flex;
+    margin-inline-start: 9px;
+    vertical-align: middle;
+  }
+  .client-list-goal {
+    grid-area: goal;
+  }
+  .client-list-since {
+    grid-area: since;
+    text-align: end;
+  }
+  .client-list-mobile-label {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .client-list-plans .client-list-mobile-label {
+    display: inline;
   }
   .client-shortcuts {
     grid-template-columns: repeat(2, 1fr);

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -65,6 +65,14 @@ const staffMenu: [string, string, LucideIcon][] = [
   ["soporte", "Soporte", LifeBuoy],
   ["configuracion", "Configuración", Settings],
 ];
+function normalizeSearch(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ");
+}
 export function Shell({
   profile,
   notifications,
@@ -81,7 +89,24 @@ export function Shell({
   const pathname = usePathname(),
     router = useRouter(),
     [open, setOpen] = useState(false),
-    [q, setQ] = useState("");
+    [q, setQ] = useState(""),
+    [noSearchResults, setNoSearchResults] = useState(false);
+  const menuOpener = useRef<HTMLButtonElement>(null);
+  const menuClose = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) {
+      menuOpener.current?.focus();
+      menuOpener.current = null;
+      return;
+    }
+    menuClose.current?.focus();
+    const mobile = window.matchMedia("(max-width: 760px)");
+    function closeOnDesktop(event: MediaQueryListEvent) {
+      if (!event.matches) setOpen(false);
+    }
+    mobile.addEventListener("change", closeOnDesktop);
+    return () => mobile.removeEventListener("change", closeOnDesktop);
+  }, [open]);
   useEffect(() => {
     if (pathname.endsWith("/mensajes")) return subscribeToChanges(() => router.refresh());
   }, [pathname, profile.id, router]);
@@ -105,22 +130,51 @@ export function Shell({
   const current =
     items.find(([slug]) => slug && pathname.startsWith(`${base}/${slug}`)) ||
     items[0];
+  function openMenu(button: HTMLButtonElement) {
+    menuOpener.current = button;
+    setOpen(true);
+  }
+  function handleMenuKeys(event: KeyboardEvent<HTMLElement>) {
+    if (!open) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setOpen(false);
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const controls = event.currentTarget.querySelectorAll<HTMLElement>("a[href], button");
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    if (event.shiftKey ? event.target === first : event.target === last) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  }
   return (
     <div className="app-shell">
-      <a href="#main" className="skip-link">
+      <a href="#main" className="skip-link" inert={open}>
         Saltar al contenido
       </a>
-      <aside className={`sidebar ${open ? "is-open" : ""}`}>
+      <div
+        id="workspace-sidebar"
+        className={`sidebar ${open ? "is-open" : ""}`}
+        role={open ? "dialog" : "complementary"}
+        aria-label={open ? "Menú de navegación" : undefined}
+        aria-modal={open || undefined}
+        onKeyDown={handleMenuKeys}
+      >
         <Link
           href={base}
           className="sidebar-logo"
           aria-label="Jhon Mejía, inicio"
+          onClick={() => setOpen(false)}
         >
           <Logo name={brandName} />
         </Link>
         <button
           className="icon-btn sidebar-close"
           aria-label="Cerrar menú"
+          ref={menuClose}
           onClick={() => setOpen(false)}
         >
           <X />
@@ -138,7 +192,14 @@ export function Shell({
               aria-current={current[0] === slug ? "page" : undefined}
             >
               <Icon size={19} />
-              <span>{label}</span>
+              {!staff && slug === "mensajes" ? (
+                <>
+                  <span className="nav-label-desktop">{label}</span>
+                  <span className="nav-label-mobile">Mensajes con tu entrenador</span>
+                </>
+              ) : (
+                <span>{label}</span>
+              )}
               {slug === "mensajes" && unread > 0 && (
                 <span className="nav-count">{unread}</span>
               )}
@@ -154,20 +215,22 @@ export function Shell({
           </p>
         </div>
         <div className="sidebar-version">JHON MEJÍA · FITNESS COACH</div>
-      </aside>
+      </div>
       {open && (
-        <button
+        <div
           className="sidebar-scrim"
-          aria-label="Cerrar navegación"
+          aria-hidden="true"
           onClick={() => setOpen(false)}
         />
       )}
-      <div className="main-shell">
+      <div className="main-shell" inert={open}>
         <header className="topbar">
           <button
             className="icon-btn menu-button"
-            onClick={() => setOpen(true)}
+            onClick={(event) => openMenu(event.currentTarget)}
             aria-label="Abrir menú"
+            aria-controls="workspace-sidebar"
+            aria-expanded={open}
           >
             <Menu size={22} />
           </button>
@@ -181,25 +244,39 @@ export function Shell({
             onSubmit={(e) => {
               e.preventDefault();
               if (staff) {
-                router.push(`${base}/asesorados?q=${encodeURIComponent(q)}`);
+                router.push(`${base}/asesorados?q=${encodeURIComponent(q.trim())}`);
               } else {
+                const query = normalizeSearch(q);
+                if (!query) return;
                 const hit = items.find(([, label]) =>
-                  label.toLowerCase().includes(q.toLowerCase()),
+                  normalizeSearch(label).includes(query),
                 );
-                if (hit) router.push(`${base}/${hit[0]}`);
+                setNoSearchResults(!hit);
+                if (hit) router.push(hit[0] ? `${base}/${hit[0]}` : base);
               }
             }}
           >
             <Search size={17} />
             <input
               value={q}
-              onChange={(e) => setQ(e.target.value)}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setNoSearchResults(false);
+              }}
+              onBlur={() => setNoSearchResults(false)}
               aria-label={staff ? "Buscar asesorados" : "Buscar sección"}
               placeholder={
                 staff ? "Buscar un asesorado…" : "Buscar en tu plataforma…"
               }
             />
             <kbd>↵</kbd>
+            {!staff && (
+              <div className="global-search-status" role="status">
+                {noSearchResults && (
+                  <p>No encontramos secciones. Prueba con «Entrenamiento» o «Alimentación».</p>
+                )}
+              </div>
+            )}
           </form>
           <div className="topbar-actions">
             <Modal
@@ -285,7 +362,7 @@ export function Shell({
           </footer>
         </main>
       </div>
-      <nav className="mobile-bottom" aria-label="Accesos rápidos">
+      <nav className="mobile-bottom" aria-label="Accesos rápidos" inert={open}>
         {(staff
           ? [
               items[0],
@@ -301,16 +378,14 @@ export function Shell({
             className={current[0] === slug ? "active" : ""}
           >
             <Icon size={21} />
-            <span>
-              {slug === ""
-                ? "Hoy"
-                : slug === "chat"
-                  ? "Chat"
-                  : label.replace("Mi ", "")}
-            </span>
+            <span>{slug === "" ? "Hoy" : label.replace("Mi ", "")}</span>
           </Link>
         ))}
-        <button onClick={() => setOpen(true)}>
+        <button
+          onClick={(event) => openMenu(event.currentTarget)}
+          aria-controls="workspace-sidebar"
+          aria-expanded={open}
+        >
           <Menu size={21} />
           <span>Más</span>
         </button>

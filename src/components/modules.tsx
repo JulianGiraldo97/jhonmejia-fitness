@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -77,10 +78,15 @@ export function ClientList({
 }) {
   const [q, setQ] = useState(initialQuery),
     [status, setStatus] = useState("all");
+  const router = useRouter();
+  const searchId = useId();
+  const query = q.trim().toLowerCase();
+  const filtered = Boolean(query) || status !== "all";
+  const today = dayInZone(data.profile.timezone);
   const clients = data.clients.filter(
     (c) =>
       (status === "all" || c.status === status) &&
-      `${c.full_name} ${c.email}`.toLowerCase().includes(q.toLowerCase()),
+      `${c.full_name} ${c.email}`.toLowerCase().includes(query),
   );
   return (
     <>
@@ -101,15 +107,18 @@ export function ClientList({
         }
       />
       <div className="list-toolbar">
-        <label className="search-field">
-          <Search size={18} />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Buscar por nombre o correo…"
-            aria-label="Buscar asesorados"
-          />
-        </label>
+        <div className="client-list-search">
+          <label htmlFor={searchId}>Buscar asesorados</label>
+          <div className="search-field">
+            <Search size={18} />
+            <input
+              id={searchId}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Buscar por nombre o correo…"
+            />
+          </div>
+        </div>
         <select
           aria-label="Filtrar por estado"
           value={status}
@@ -122,30 +131,31 @@ export function ClientList({
             </option>
           ))}
         </select>
-        <span>{clients.length} asesorados</span>
+        <span>{clients.length} {clients.length === 1 ? "asesorado" : "asesorados"}</span>
       </div>
       {clients.length ? (
-        <section className="card table-card">
+        <section className="card table-card client-list-card">
           <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Asesorado</th>
-                  <th>Objetivo</th>
-                  <th>Estado</th>
-                  <th>Planes vigentes</th>
-                  <th>Desde</th>
-                  <th>
+            <table className="client-list-table" role="table">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th scope="col">Asesorado</th>
+                  <th scope="col">Objetivo</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Planes vigentes</th>
+                  <th scope="col">Desde</th>
+                  <th scope="col">
                     <span className="sr-only">Acciones</span>
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {clients.map((c) => {
-                  const today = dayInZone(data.profile.timezone);
+                  const training = currentPlan(data.plans, c.id, "training", today);
+                  const nutrition = currentPlan(data.plans, c.id, "nutrition", today);
                   return (
-                    <tr key={c.id}>
-                      <td>
+                    <tr key={c.id} role="row">
+                      <td className="client-list-person" role="cell">
                         <Link
                           className="person-cell"
                           href={`${base}/asesorados/${c.id}`}
@@ -159,36 +169,39 @@ export function ClientList({
                           </span>
                         </Link>
                       </td>
-                      <td>{c.details.goal || "Por completar"}</td>
-                      <td>
+                      <td className="client-list-goal" role="cell">
+                        <span className="client-list-mobile-label" aria-hidden="true">Objetivo</span>
+                        {c.details.goal || "Por completar"}
+                      </td>
+                      <td className="client-list-status" role="cell">
                         <span
                           className={`badge badge-${c.status === "active" ? "green" : c.status === "invited" ? "yellow" : "neutral"}`}
                         >
                           {labelStatus(c.status)}
                         </span>
                       </td>
-                      <td>
+                      <td className="client-list-plans" role="cell">
+                        <span className="client-list-mobile-label" aria-hidden="true">Planes vigentes</span>
                         <span className="plan-icons">
                           <Dumbbell
-                            className={
-                              currentPlan(data.plans, c.id, "training", today)
-                                ? "assigned"
-                                : ""
-                            }
+                            role="img"
+                            aria-label={training ? "Entrenamiento vigente" : "Sin entrenamiento vigente"}
+                            className={training ? "assigned" : ""}
                             size={18}
                           />
                           <Utensils
-                            className={
-                              currentPlan(data.plans, c.id, "nutrition", today)
-                                ? "assigned"
-                                : ""
-                            }
+                            role="img"
+                            aria-label={nutrition ? "Alimentación vigente" : "Sin alimentación vigente"}
+                            className={nutrition ? "assigned" : ""}
                             size={18}
                           />
                         </span>
                       </td>
-                      <td>{formatDate(c.created_at)}</td>
-                      <td>
+                      <td className="client-list-since" role="cell">
+                        <span className="client-list-mobile-label" aria-hidden="true">Desde</span>
+                        {formatDate(c.created_at)}
+                      </td>
+                      <td className="client-list-action" role="cell">
                         <Link
                           className="icon-btn"
                           href={`${base}/asesorados/${c.id}`}
@@ -208,14 +221,32 @@ export function ClientList({
         <div className="card">
           <Empty
             title={
-              q ? "No encontramos coincidencias" : "Tu equipo comienza aquí"
+              filtered
+                ? query
+                  ? "No encontramos coincidencias"
+                  : `Sin asesorados ${labelStatus(status).toLowerCase()}s`
+                : "Tu equipo comienza aquí"
             }
             description={
-              q
+              filtered
                 ? "Prueba con otro nombre o cambia los filtros."
                 : "Crea una invitación para tu primer asesorado y empieza su acompañamiento."
             }
-          />
+          >
+            {filtered && (
+              <button
+                className="btn btn-outline"
+                type="button"
+                onClick={() => {
+                  setQ("");
+                  setStatus("all");
+                  if (initialQuery) router.replace(`${base}/asesorados`, { scroll: false });
+                }}
+              >
+                Quitar filtros
+              </button>
+            )}
+          </Empty>
         </div>
       )}
     </>

@@ -260,7 +260,7 @@ test("navegación móvil y avisos de privacidad de IA", async ({
       nav.getByRole("link", { name: "Hoy", exact: true }),
     ).toBeVisible();
     await expect(
-      nav.getByRole("link", { name: "Chat", exact: true }),
+      nav.getByRole("link", { name: "Asistente IA", exact: true }),
     ).toBeVisible();
     await nav.getByRole("button", { name: "Más", exact: true }).click();
     await expect(

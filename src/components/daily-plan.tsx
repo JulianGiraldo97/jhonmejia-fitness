@@ -120,8 +120,8 @@ function WorkoutSession({
   const [sets, setSets] = useState<SetLog[]>(saved?.sets || []),
     [notes, setNotes] = useState(saved?.notes || ""),
     [pending, start] = useTransition(),
-    [result, setResult] = useState<ActionResult | null>(null),
-    [finished, setFinished] = useState(Boolean(log?.completed));
+    [result, setResult] = useState<ActionResult | null>(null);
+  const exerciseCount = routine.items.length;
   function value(itemId: string, index: number, key: "weight" | "reps") {
     return (
       sets.find((s) => s.item_id === itemId && s.set === index)?.[key] ?? ""
@@ -158,7 +158,6 @@ function WorkoutSession({
         data: { sets, notes },
       });
       setResult(r);
-      if (r.ok) setFinished(completed);
     });
   }
   return (
@@ -168,10 +167,10 @@ function WorkoutSession({
           <p className="eyebrow">TU SESIÓN · {weekdays[weekday(day) - 1]}</p>
           <h2>{routine.title}</h2>
           <p className="muted">
-            {routine.items.length} ejercicios · {plan.title}
+            {exerciseCount} {exerciseCount === 1 ? "ejercicio" : "ejercicios"} · {plan.title}
           </p>
         </div>
-        {finished && (
+        {Boolean(log?.completed) && (
           <span className="badge badge-green">
             <CheckCircle2 size={15} />
             Completado

@@ -91,6 +91,34 @@ async function auditRoutes(page: Page, info: TestInfo, routes: string[]) {
 test.describe("experiencia de uso", { tag: "@auditoria" }, () => {
   test("ambos: accesibilidad y recursos de la primera carga de acceso", async ({ page }, info) => {
     await auditRoutes(page, info, ["/login"]);
+    const fonts = await page.evaluate(() => {
+      const resources = performance.getEntriesByType("resource") as PerformanceResourceTiming[];
+      return {
+        files: resources
+          .filter((resource) => /\.(woff2?|ttf|otf)$/.test(new URL(resource.name).pathname))
+          .map(({ name, decodedBodySize, transferSize }) => ({
+            path: new URL(name).pathname,
+            bodyBytes: decodedBodySize,
+            transferBytes: transferSize,
+          })),
+        preloads: Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="preload"][as="font"]'),
+          (link) => new URL(link.href).pathname,
+        ),
+      };
+    });
+    await info.attach("Fuentes de la primera carga", {
+      body: JSON.stringify(fonts, null, 2),
+      contentType: "application/json",
+    });
+    expect(fonts.files).toHaveLength(2);
+    for (const { path, bodyBytes } of fonts.files) {
+      expect(path).toMatch(/\.woff2$/);
+      expect(bodyBytes).toBeGreaterThan(0);
+    }
+    expect(fonts.preloads).toHaveLength(1);
+    expect(fonts.files.map(({ path }) => path)).toContain(fonts.preloads[0]);
+    const totalTransfer = fonts.files.reduce((total, font) => total + font.transferBytes, 0);
+    expect(totalTransfer).toBeLessThan(150 * 1024);
   });
 
   test("ambos: feedback y preservación del correo al corregir el acceso", async ({
@@ -108,13 +136,14 @@ test.describe("experiencia de uso", { tag: "@auditoria" }, () => {
       await submitLogin(page, { ...coach, password: "contraseña incorrecta" });
       await expect(button).toBeDisabled();
       await capture(page, info, "Inicio de sesión en curso");
-      await expect.soft(button).toHaveAccessibleName(/Entrando|Iniciando sesión/i, { timeout: 500 });
+      await expect.soft(button).toHaveAccessibleName("Iniciando sesión…");
     } finally {
       release();
     }
     await expect(main(page).getByRole("alert")).toHaveText("Correo o contraseña incorrectos.");
     await capture(page, info, "Formulario tras un error de credenciales");
-    await expect(main(page).getByLabel("Correo electrónico")).toHaveValue(coach.email, { timeout: 1_000 });
+    await expect(main(page).getByLabel("Correo electrónico")).toHaveValue(coach.email);
+    await expect(main(page).getByLabel("Contraseña")).toBeFocused();
   });
 
   test("admin: pantallas, contraste y ancho de página", async ({
@@ -147,25 +176,24 @@ test.describe("experiencia de uso", { tag: "@auditoria" }, () => {
       await signIn(page, role === "admin" ? coach : asesorado, role === "admin" ? "/admin" : "/app");
       await page.reload();
       const skipLink = page.getByRole("link", { name: "Saltar al contenido" });
+      const open = page.getByRole("button", { name: "Abrir menú", exact: true });
+      const more = page.getByRole("button", { name: "Más", exact: true });
+      const menu = page.getByRole("dialog", { name: "Menú de navegación" });
+      const close = menu.getByRole("button", { name: "Cerrar menú", exact: true });
       await skipLink.focus();
       await expect(skipLink).toBeFocused();
       await page.keyboard.press("Tab");
-      const focus = await page.evaluate(() => {
-        const element = document.activeElement;
-        return {
-          text: element?.getAttribute("aria-label") || element?.textContent,
-          right: element?.getBoundingClientRect().right,
-          insideSidebar: Boolean(element?.closest(".sidebar")),
-        };
-      });
-      expect.soft(focus.insideSidebar, JSON.stringify(focus)).toBe(false);
+      await expect(open).toBeFocused();
       await capture(page, info, "Foco con el menú cerrado a 320 px");
 
-      await page.getByRole("button", { name: "Abrir menú" }).click();
-      const close = page.getByRole("button", { name: "Cerrar menú", exact: true });
-      await expect(close).toBeInViewport();
-      await page.keyboard.press("Escape");
-      await expect.soft(close, "Escape debe cerrar el menú").not.toBeInViewport({ timeout: 1_000 });
+      for (const trigger of [open, more]) {
+        await trigger.click();
+        await expect(close).toBeInViewport();
+        await expect(close).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(menu).toBeHidden();
+        await expect(trigger).toBeFocused();
+      }
       await capture(page, info, "Menú móvil tras Escape");
     });
   }
@@ -176,26 +204,34 @@ test.describe("experiencia de uso", { tag: "@auditoria" }, () => {
     await signIn(page, coach, "/admin");
     await navigate(page, "Asesorados", "/admin/asesorados");
     await expect(main(page).getByRole("table")).toContainText(asesorado.name);
-    await main(page).getByLabel("Filtrar por estado").selectOption("paused");
+    await expect(main(page).getByText("1 asesorado", { exact: true })).toBeVisible();
+    const status = main(page).getByLabel("Filtrar por estado");
+    await status.selectOption("paused");
     await expect(main(page).getByRole("table")).toHaveCount(0);
+    await expect(main(page).getByText("Sin asesorados pausados")).toBeVisible();
     await capture(page, info, "Filtro Pausado con un asesorado Activo");
-    await expect(main(page).getByText("Tu equipo comienza aquí")).toHaveCount(0, { timeout: 1_000 });
+    await expect(main(page).getByText("Tu equipo comienza aquí")).toHaveCount(0);
+    await main(page).getByRole("button", { name: "Quitar filtros" }).click();
+    await expect(status).toHaveValue("all");
+    await expect(main(page).getByRole("table")).toContainText(asesorado.name);
   });
 
   test("admin: el listado móvil muestra el estado a primera vista", async ({
     page, coach, asesorado,
   }, info) => {
     test.skip(info.project.name !== "mobile", "Caso de lectura a 390 px.");
+    await seedPlan(coach, asesorado, "training");
     await signIn(page, coach, "/admin");
     await navigate(page, "Asesorados", "/admin/asesorados");
     const row = main(page).getByRole("row").filter({ hasText: asesorado.email });
-    const state = row.getByRole("cell", { name: "Activo", exact: true });
-    const edges = await state.evaluate((element) => ({
-      statusRight: element.getBoundingClientRect().right,
-      containerRight: element.closest(".table-scroll")?.getBoundingClientRect().right ?? innerWidth,
-    }));
-    await capture(page, info, "Estado fuera de la vista inicial del listado móvil");
-    expect(edges.statusRight, JSON.stringify(edges)).toBeLessThanOrEqual(edges.containerRight);
+    await expect(row.getByText(asesorado.name, { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(row.getByText("Activo", { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(row.getByRole("img", { name: "Entrenamiento vigente", exact: true })).toBeInViewport({ ratio: 1 });
+    const detail = row.getByRole("link", { name: `Ver ficha de ${asesorado.name}` });
+    await expect(detail).toBeInViewport({ ratio: 1 });
+    await capture(page, info, "Datos y ficha a la vista en el listado móvil");
+    await detail.click();
+    await expect(heading(page)).toHaveText(asesorado.name);
   });
 
   test("admin: el texto de ayuda del buscador cumple el contraste mínimo", async ({
@@ -235,6 +271,12 @@ test.describe("experiencia de uso", { tag: "@auditoria" }, () => {
     });
     await capture(page, info, "Texto de ayuda del buscador de asesorados");
     expect(contrast, `Contraste medido: ${contrast.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+    await info.attach("Contraste del texto de ayuda", {
+      body: `${contrast.toFixed(2)}:1`,
+      contentType: "text/plain",
+    });
+    await search.fill(asesorado.name);
+    await expect(main(page).getByText("Buscar asesorados", { exact: true })).toBeVisible();
   });
 
   test("admin: el chat identifica al destinatario al escribirle", async ({
@@ -245,8 +287,8 @@ test.describe("experiencia de uso", { tag: "@auditoria" }, () => {
     const composer = main(page).getByRole("textbox");
     await expect(composer).toBeVisible();
     await capture(page, info, "Conversación abierta desde el panel del entrenador");
-    await expect.soft(heading(page)).toHaveText(new RegExp(asesorado.name), { timeout: 500 });
-    await expect(composer).toHaveAccessibleName(new RegExp(asesorado.name), { timeout: 500 });
+    await expect(heading(page)).toHaveText(`Conversación con ${asesorado.name}`);
+    await expect(composer).toHaveAccessibleName(`Mensaje para ${asesorado.name}`);
   });
 
   test("asesorado: la búsqueda reconoce Alimentación sin tilde", async ({
@@ -255,15 +297,18 @@ test.describe("experiencia de uso", { tag: "@auditoria" }, () => {
     test.skip(info.project.name !== "desktop", "La búsqueda global solo se muestra en escritorio ancho.");
     await signIn(page, asesorado, "/app");
     const search = page.getByRole("textbox", { name: "Buscar sección", exact: true });
+    await search.fill("sección inexistente");
+    await search.press("Enter");
+    await expect(page).toHaveURL("/app");
+    await expect(page.getByRole("status").filter({ hasText: "No encontramos secciones" })).toBeVisible();
     await search.fill("alimentacion");
     await search.press("Enter");
-    await expect.soft(page).toHaveURL("/app/alimentacion", { timeout: 1_000 });
+    await expect(page).toHaveURL("/app/alimentacion");
     await capture(page, info, "Búsqueda sin tilde tras pulsar Enter");
-    if (new URL(page.url()).pathname === "/app") {
-      await search.fill("alimentación");
-      await search.press("Enter");
-      await expect(page).toHaveURL("/app/alimentacion");
-    }
+    await page.goto("/app");
+    await search.fill("  MI   ALIMENTACIÓN  ");
+    await search.press("Enter");
+    await expect(page).toHaveURL("/app/alimentacion");
   });
 
   test("asesorado: el acceso directo de chat identifica al asistente IA", async ({
@@ -278,7 +323,11 @@ test.describe("experiencia de uso", { tag: "@auditoria" }, () => {
     await ai.click();
     await expect(page).toHaveURL("/app/chat");
     await expect(heading(page)).toHaveText("Asistente IA de Jhon");
-    await capture(page, info, "Destino del acceso rápido Chat");
+    await capture(page, info, "Destino del acceso rápido Asistente IA");
+    await quickNav.getByRole("button", { name: "Más", exact: true }).click();
+    await page.getByRole("link", { name: "Mensajes con tu entrenador", exact: true }).click();
+    await expect(page).toHaveURL("/app/mensajes");
+    await expect(heading(page)).toHaveText("Conversación con Jhon");
   });
 
   test("asesorado: editar el avance conserva un entrenamiento finalizado", async ({
@@ -287,6 +336,10 @@ test.describe("experiencia de uso", { tag: "@auditoria" }, () => {
     await seedPlan(coach, asesorado, "training");
     await signIn(page, asesorado, "/app");
     await navigate(page, "Mi entrenamiento", "/app/entrenamiento");
+    await expect(main(page).getByText(/^1 ejercicio ·/)).toBeVisible();
+    const olderTab = await page.context().newPage();
+    await olderTab.goto("/app/entrenamiento");
+    await expect(olderTab.getByLabel("¿Cómo te fue hoy?")).toHaveValue("");
     const completed = main(page).getByText("Completado", { exact: true });
     await page.getByRole("button", { name: "Finalizar entrenamiento" }).click();
     await expect(completed).toBeVisible();
@@ -300,9 +353,17 @@ test.describe("experiencia de uso", { tag: "@auditoria" }, () => {
     ]);
     await expect(save).toBeEnabled();
     await expect(main(page).getByRole("status").filter({ hasText: "Registro guardado." })).toBeVisible();
+    await expect(completed).toBeVisible();
     await page.reload();
     await expect(page.getByLabel("¿Cómo te fue hoy?")).toHaveValue("Corrijo la nota de la sesión.");
     await capture(page, info, "Entrenamiento después de guardar la corrección");
-    await expect(completed).toBeVisible({ timeout: 1_000 });
+    await expect(completed).toBeVisible();
+
+    await olderTab.getByLabel("¿Cómo te fue hoy?").fill("Nota desde otra pestaña.");
+    await olderTab.getByRole("button", { name: "Guardar avance" }).click();
+    await expect(main(olderTab).getByRole("status").filter({ hasText: "Registro guardado." })).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel("¿Cómo te fue hoy?")).toHaveValue("Nota desde otra pestaña.");
+    await expect(completed).toBeVisible();
   });
 });

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useTransition, type ReactNode, type FormEvent } from "react";
+import { useState, useTransition, type ComponentProps, type ReactNode, type FormEvent } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import {
   ArrowRight,
@@ -132,9 +132,11 @@ export function ShareLink({ url }: { url: string }) {
 export function Submit({
   pending,
   label = "Guardar cambios",
+  pendingLabel = "Guardando…",
 }: {
   pending: boolean;
   label?: string;
+  pendingLabel?: string;
 }) {
   return (
     <button disabled={pending} className="btn btn-primary" type="submit">
@@ -143,7 +145,7 @@ export function Submit({
       ) : (
         <ArrowRight size={17} />
       )}{" "}
-      {pending ? "Guardando…" : label}
+      {pending ? pendingLabel : label}
     </button>
   );
 }
@@ -209,6 +211,7 @@ export function Field({
   min,
   max,
   step,
+  inputProps,
 }: {
   label: string;
   name: string;
@@ -220,6 +223,10 @@ export function Field({
   min?: number;
   max?: number;
   step?: string;
+  inputProps?: Pick<
+    ComponentProps<"input">,
+    "aria-describedby" | "aria-invalid" | "autoComplete" | "onChange" | "ref" | "value"
+  >;
 }) {
   return (
     <label className="field">
@@ -251,6 +258,7 @@ export function Field({
           max={max}
           step={step}
           maxLength={type === "text" ? 500 : undefined}
+          {...inputProps}
         />
       )}
     </label>

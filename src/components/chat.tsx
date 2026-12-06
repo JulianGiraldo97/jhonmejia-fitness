@@ -31,21 +31,25 @@ export function ChatPage({
 }) {
   if (!client)
     return <SelectClient data={data} section={ai ? "chat" : "mensajes"} />;
+  const staff = data.profile.role !== "client";
+  const recipient = staff ? client.full_name : "Jhon";
   return (
     <>
       <SectionHeading
         eyebrow={ai ? "TU PLAN, CON MÁS CLARIDAD" : "ACOMPAÑAMIENTO REAL"}
-        title={ai ? "Asistente IA de Jhon" : "Conversación con Jhon"}
+        title={ai ? "Asistente IA de Jhon" : `Conversación con ${recipient}`}
         description={
-          data.profile.role === "client"
-            ? ai
-              ? "Resuelve dudas de técnica y de tu plan, a cualquier hora."
+          ai
+            ? staff
+              ? client.full_name
+              : "Resuelve dudas de técnica y de tu plan, a cualquier hora."
+            : staff
+              ? "Escribe un mensaje directo a tu asesorado."
               : "Comparte tus dudas, avances y sensaciones con tu entrenador."
-            : client.full_name
         }
       />
       <div className="chat-layout">
-        {data.profile.role !== "client" && (
+        {staff && (
           <aside className="card chat-client-list">
             <h2>Asesorados</h2>
             {data.clients.map((c) => (
@@ -65,14 +69,14 @@ export function ChatPage({
         <section className="card chat-panel">
           <div className="chat-header">
             <span className={`avatar ${ai ? "avatar-yellow" : ""}`}>
-              {ai ? <Sparkles size={23} /> : "JM"}
+              {ai ? <Sparkles size={23} /> : staff ? recipient.slice(0, 2).toUpperCase() : "JM"}
             </span>
             <div>
-              <h2>{ai ? "Asistente IA de Jhon" : "Jhon Mejía"}</h2>
+              <h2>{ai ? "Asistente IA de Jhon" : staff ? recipient : "Jhon Mejía"}</h2>
               <small>
                 {ai
                   ? "Explica tu plan · No modifica tus rutinas"
-                  : "Tu entrenador · Respuesta personal"}
+                  : staff ? "Tu asesorado" : "Tu entrenador · Respuesta personal"}
               </small>
             </div>
             {ai && <span className="badge">IA</span>}
@@ -80,14 +84,22 @@ export function ChatPage({
           {ai ? (
             <AIChat key={client.id} data={data} client={client} base={base} />
           ) : (
-            <DirectChat key={client.id} data={data} client={client} />
+            <DirectChat key={client.id} data={data} client={client} recipient={recipient} />
           )}
         </section>
       </div>
     </>
   );
 }
-function DirectChat({ data, client }: { data: Workspace; client: Client }) {
+function DirectChat({
+  data,
+  client,
+  recipient,
+}: {
+  data: Workspace;
+  client: Client;
+  recipient: string;
+}) {
   const router = useRouter(),
     [body, setBody] = useState(""),
     [pending, start] = useTransition(),
@@ -136,7 +148,11 @@ function DirectChat({ data, client }: { data: Workspace; client: Client }) {
         ) : (
           <Empty
             title="Cada conversación suma"
-            description="Escribe tu primera consulta. Jhon podrá responderte directamente desde su panel."
+            description={
+              data.profile.role === "client"
+                ? "Escribe tu primera consulta. Jhon podrá responderte directamente desde su panel."
+                : "Envía el primer mensaje para empezar la conversación."
+            }
           />
         )}
       </div>
@@ -159,7 +175,7 @@ function DirectChat({ data, client }: { data: Workspace; client: Client }) {
         <textarea
           value={body}
           onChange={(e) => setBody(e.target.value)}
-          aria-label="Mensaje para Jhon"
+          aria-label={`Mensaje para ${recipient}`}
           placeholder="Escribe tu mensaje…"
           required
           maxLength={5000}

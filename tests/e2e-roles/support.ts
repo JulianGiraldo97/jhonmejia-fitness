@@ -56,7 +56,7 @@ export async function navigate(page: Page, label: string, path: string) {
   await link.click();
   await expect(page).toHaveURL(path);
   await expect(heading(page)).toBeVisible();
-  await expect(link).toHaveAttribute("aria-current", "page");
+  await expect(page.locator('.sidebar a[aria-current="page"]')).toHaveAttribute("href", path);
 }
 
 export async function closeDialog(page: Page) {

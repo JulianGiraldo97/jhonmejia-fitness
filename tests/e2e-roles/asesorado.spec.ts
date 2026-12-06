@@ -158,7 +158,13 @@ test.describe("asesorado", { tag: "@flujo" }, () => {
     const question = "Mensaje QA: ¿revisamos mi rutina?";
     const answer = "Mensaje QA: revisemos las cargas.";
     await signIn(page, asesorado, "/app");
-    await navigate(page, "Mensajes", "/app/mensajes");
+    await navigate(
+      page,
+      await page.getByRole("button", { name: "Abrir menú", exact: true }).isVisible()
+        ? "Mensajes con tu entrenador"
+        : "Mensajes",
+      "/app/mensajes",
+    );
 
     const coachPage = await browser.newPage();
     try {

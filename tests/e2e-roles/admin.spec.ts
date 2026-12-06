@@ -62,11 +62,13 @@ test.describe("admin", { tag: "@flujo" }, () => {
       await clientPage.getByLabel("Confirmar contraseña").fill("otra contraseña");
       await clientPage.getByRole("button", { name: "Activar mi acceso" }).click();
       await expect(main(clientPage).getByRole("alert")).toHaveText("Las contraseñas no coinciden.");
+      await expect(clientPage.getByLabel("Nueva contraseña")).toHaveValue(invited.password);
+      await expect(clientPage.getByLabel("Confirmar contraseña")).toBeFocused();
+      await expect(clientPage.getByLabel("Confirmar contraseña")).toHaveValue("otra contraseña");
       await info.attach("Validación de contraseñas en la activación", {
         body: await clientPage.screenshot(),
         contentType: "image/png",
       });
-      await clientPage.getByLabel("Nueva contraseña").fill(invited.password);
       await clientPage.getByLabel("Confirmar contraseña").fill(invited.password);
       await clientPage.getByRole("button", { name: "Activar mi acceso" }).click();
       await expect(clientPage.getByRole("status")).toHaveText("Tu cuenta está lista. Ya puedes entrar.");

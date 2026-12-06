@@ -88,7 +88,7 @@ export async function WorkspacePage({
         slug[1] && client ? (
           <ClientDetail data={data} client={client} base={base} />
         ) : (
-          <ClientList data={data} base={base} initialQuery={search.q} />
+          <ClientList key={search.q} data={data} base={base} initialQuery={search.q} />
         );
       break;
     case "entrenamiento":

@@ -547,7 +547,8 @@ export function Dashboard({ data, base }: { data: Workspace; base: string }) {
                   <div className="routine-meta">
                     <span>
                       <Dumbbell size={15} />
-                      {routine.items.length} ejercicios
+                      {routine.items.length}{" "}
+                      {routine.items.length === 1 ? "ejercicio" : "ejercicios"}
                     </span>
                     <span>
                       <Clock size={15} />A tu ritmo

@@ -695,7 +695,7 @@ export async function saveRecord(
         break;
       case "activity": {
         table = "activity_logs";
-        record = z
+        const { completed, ...activity } = z
           .object({
             client_id: uuid,
             plan_id: uuid,
@@ -719,19 +719,24 @@ export async function saveRecord(
             }),
           })
           .parse(raw);
+        // Progress saves leave workout completion to the stored value or insert default.
+        record =
+          activity.kind === "workout" && !completed
+            ? activity
+            : { ...activity, completed };
         const { data: p, error } = await db
           .from("plans")
           .select("*")
-          .eq("id", record.plan_id)
+          .eq("id", activity.plan_id)
           .eq("client_id", clientId)
           .single();
         check(error);
         if (
           !p ||
-          (p.superseded_on && String(record.day) >= p.superseded_on) ||
-          String(record.day) < p.starts_on ||
-          String(record.day) > p.ends_on ||
-          String(record.day) > dayInZone(actor.timezone)
+          (p.superseded_on && activity.day >= p.superseded_on) ||
+          activity.day < p.starts_on ||
+          activity.day > p.ends_on ||
+          activity.day > dayInZone(actor.timezone)
         )
           throw new Error("El plan no está activo para esta fecha.");
         conflict = "client_id,plan_id,day,kind,item_key";
