@@ -10,6 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "node tests/start-e2e.mjs",
+    "test:e2e:roles": "node scripts/test-backend.mjs --roles",
     "test:integration": "node scripts/test-backend.mjs",
     "db:apply": "node scripts/cloudflare-db.mjs",
     "admin:bootstrap": "node scripts/bootstrap-cloudflare.mjs",

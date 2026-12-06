@@ -130,7 +130,17 @@ npm run build
 
 `test:backend` crea un Worker temporal aislado con D1 y R2 locales, sin credenciales remotas ni datos de producción. Prueba activación, contraseñas, roles y aislamiento, campos protegidos, planes e historial, archivos firmados, pagos, IA y eventos; elimina el entorno al terminar. También se ejecutó la integración contra el Worker de **staging** y un recorrido Chromium de la interfaz conectada a staging. `test:live` repite esa integración remota y se niega a usar Production. `test:web:live` requiere una interfaz local conectada a staging.
 
-Los 34 recorridos E2E de escritorio y móvil usan fixtures aislados para interfaz y accesibilidad. Las pruebas PostgreSQL restantes comprueban el esquema archivado de la fuente; no sustituyen la integración del backend nuevo. La ruta temporal E2E se elimina al terminar y no existe en el build de Production.
+`npm run test:e2e` usa fixtures aislados para interfaz y accesibilidad en escritorio y móvil. La ruta temporal se elimina al terminar. Las pruebas PostgreSQL comprueban el esquema archivado de la fuente.
+
+Puedes recorrer los portales de admin y asesorado con sesiones y persistencia locales.
+
+```bash
+npm ci
+npx playwright install chromium
+npm run test:e2e:roles
+```
+
+La suite compila Next.js, aplica las migraciones en un Worker D1/R2 desechable y crea cuentas sintéticas. Usa los puertos locales 3302 y 8877. El informe HTML en `playwright-report/roles` reúne capturas, trazas y mediciones. Ejecuta `npm run test:e2e:roles -- --grep @flujo` para los recorridos funcionales y `npm run test:e2e:roles -- --grep @auditoria` para la auditoría, que marca como fallos los problemas reproducidos. Consulta el [informe de QA](docs/qa-e2e-roles.md).
 
 Next.js se actualizó a **16.5.0** al corregir los avisos críticos encontrados durante la migración. La auditoría de dependencias de producción no reporta vulnerabilidades. Quedan avisos transitivos en herramientas de desarrollo, que deben revisarse al actualizar la herramienta correspondiente.
 
