@@ -372,7 +372,7 @@ try {
   ok(await query(coach.token,"files","insert",{client_id:a.clientId,plan_id:plan,uploaded_by:coach.id,path:planPath,name:"Plan.pdf",kind:"pdf"}));
   const copiedLink=ok(await api("/storage/sign",{path:planPath,expires:60},a.token)).signedUrl;
   assert.deepEqual(Buffer.from(await (await fetch(copiedLink)).arrayBuffer()),bytes);
-  const upload = await fetch(
+  const uploadReceipt = () => fetch(
     url + `/storage/upload?path=${encodeURIComponent(objectPath)}`,
     {
       method: "POST",
@@ -384,17 +384,21 @@ try {
       body: bytes,
     },
   );
-  assert.equal(upload.status, 200);
-  ok(
-    await query(a.token, "files", "insert", {
-      client_id: a.clientId,
-      payment_id: payment.id,
-      uploaded_by: a.id,
-      path: objectPath,
-      name: "Test.pdf",
-      kind: "receipt",
-    }),
-  );
+  const receiptMetadata = {
+    client_id: a.clientId,
+    payment_id: payment.id,
+    uploaded_by: a.id,
+    path: objectPath,
+    name: "Test.pdf",
+    kind: "receipt",
+  };
+  assert.equal((await uploadReceipt()).status, 200);
+  const draftReceipt = ok(await query(a.token, "files", "insert", receiptMetadata))[0];
+  const draftLink = ok(await api("/storage/sign", { path: objectPath, expires: 60 }, a.token)).signedUrl;
+  ok(await api("/storage/remove-receipt", { fileId: draftReceipt.id }, a.token));
+  assert.equal((await fetch(draftLink)).status, 404);
+  assert.equal((await uploadReceipt()).status, 200);
+  const receipt = ok(await query(a.token, "files", "insert", receiptMetadata))[0];
   assert.equal(ok(await query(a.token, "payments"))[0].status, "review");
   assert.equal(
     (await api("/storage/sign", { path: objectPath, expires: 60 }, b.token))
@@ -408,15 +412,17 @@ try {
   const bad = new URL(signed);
   bad.searchParams.set("expires", "1");
   assert.equal((await fetch(bad)).status, 403);
-  ok(
-    await query(
-      coach.token,
-      "payments",
-      "update",
-      { status: "paid", paid_at: new Date().toISOString() },
-      [eq("id", payment.id)],
-    ),
-  );
+  assert.equal((await api("/payments/review", { paymentId: payment.id, status: "paid", response: "", receiptIds: [] }, coach.token)).status, 409);
+  ok(await api("/payments/review", {
+    paymentId: payment.id,
+    status: "paid",
+    response: "Comprobante revisado.",
+    receiptIds: [receipt.id],
+  }, coach.token));
+  assert.equal((await api("/storage/remove-receipt", { fileId: receipt.id }, a.token)).status, 409);
+  assert.equal((await query(a.token, "files", "delete", undefined, [eq("id", receipt.id)])).status, 403);
+  assert.equal((await api("/storage/remove", { paths: [objectPath] }, a.token)).status, 403);
+  assert.equal((await api("/payments/review", { paymentId: payment.id, status: "rejected", response: "" }, coach.token)).status, 400);
   assert.ok(
     (
       await query(a.token, "files", "insert", {
@@ -596,7 +602,8 @@ try {
   control.abort();
   assert.match(new TextDecoder().decode(update.value), /data:/);
   assert.equal(ok(await query(b.token, "messages")).length, 0);
-  ok(await api("/storage/remove", { paths: [objectPath] }, a.token));
+  const retained = ok(await api("/storage/sign", { path: objectPath, expires: 60 }, a.token)).signedUrl;
+  assert.deepEqual(Buffer.from(await (await fetch(retained)).arrayBuffer()), bytes);
   ok(await api("/auth/logout", {}, a.token));
   assert.equal((await query(a.token, "clients")).status, 401);
   console.log(

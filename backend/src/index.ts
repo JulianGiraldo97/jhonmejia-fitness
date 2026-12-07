@@ -11,6 +11,7 @@ import { sendDueReminders } from "./reminders";
 import { documentCommand } from "./plan-documents";
 import { monthlyPhoto, progressCommand } from "./progress";
 import { answerQuestion } from "./assistant";
+import { paymentCommand } from "./payments";
 
 export default {
   async fetch(
@@ -100,8 +101,10 @@ export default {
         data = await progressCommand(env, actor, path.slice(10), await jsonBody(request));
       else if (path === "/assistant")
         data = await answerQuestion(env, actor, await jsonBody(request));
+      else if (path.startsWith("/payments/"))
+        data = await paymentCommand(env, actor, path.slice(10), await jsonBody(request));
       else if (path.startsWith("/storage/"))
-        data = await storageCommand(request, env, actor, path.slice(9));
+        data = await storageCommand(request, env, actor, path.slice(9), privileged);
       else throw new HttpError(404, "No existe esta operación.");
       if (data instanceof Response) return data;
       return Response.json(
@@ -128,6 +131,7 @@ export default {
         {
           data: null,
           error: {
+            code: error instanceof HttpError ? error.code : undefined,
             message:
               error instanceof z.ZodError
                 ? "Revisa los datos de la solicitud."

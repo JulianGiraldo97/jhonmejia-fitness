@@ -1,5 +1,6 @@
 export const COACH_TIMEZONE = "America/Bogota";
 export const CALL_DURATION = 30 * 60_000;
+export const SLOT_UNAVAILABLE = "slot_unavailable";
 export const PHOTO_BYTES = 350 * 1024;
 export const AI_QUESTION_LENGTH = 400;
 
@@ -9,6 +10,18 @@ export type DocumentSection = {
   body: string;
 };
 export type PlanDocument = { fileId: string; sections: DocumentSection[] };
+export type PaymentCorrection = {
+  id: string;
+  payment_id: string;
+  previous_status: string;
+  status: string;
+  reason: string;
+  created_at: string;
+};
+export type PaymentHistory = {
+  corrections: PaymentCorrection[];
+  approvedReceiptIds: string[];
+};
 
 export type ProgressEntry = {
   month: string;

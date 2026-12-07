@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { PHOTO_BYTES } from "../../src/lib/coaching";
 import { scope } from "./policies";
-import { boundedBody, HttpError, jsonBody, type Actor } from "./security";
+import { rowById } from "./database";
+import { boundedBody, HttpError, id, jsonBody, type Actor } from "./security";
 
 const pathSchema = z
   .string()
@@ -149,6 +150,7 @@ export async function storageCommand(
   env: Env,
   actor: Actor,
   name: string,
+  privileged: boolean,
 ) {
   if (name === "upload") {
     const path = pathSchema.parse(
@@ -216,6 +218,25 @@ export async function storageCommand(
     await putPrivateObject(env, destination, object.size, object.body, object.httpMetadata);
     return { path: destination };
   }
+  if (name === "remove-receipt") {
+    const { fileId } = z.object({ fileId: id }).parse(raw);
+    const file = await rowById(env, "files", fileId, actor);
+    if (!file || file.kind !== "receipt" || (actor.role === "client" && file.uploaded_by !== actor.id))
+      throw new HttpError(403, "No puedes retirar ese comprobante.");
+    const claimed = await env.DB.prepare(
+      `INSERT INTO payment_receipt_state(file_id,state)
+       SELECT f.id,'removing' FROM files f JOIN payments p ON p.id=f.payment_id
+       WHERE f.id=? AND f.kind='receipt' AND p.status<>'paid'
+       ON CONFLICT(file_id) DO UPDATE SET state='removing'
+       WHERE payment_receipt_state.state='removing' RETURNING file_id`,
+    ).bind(fileId).first();
+    if (!claimed)
+      throw new HttpError(409, "El comprobante aprobado se conserva en el historial.");
+    // Keep the claim if R2 fails. Retrying the same removal is safe.
+    await removePrivateObject(env, String(file.path));
+    await env.DB.prepare("DELETE FROM files WHERE id=?").bind(fileId).run();
+    return {};
+  }
   if (name === "remove") {
     const { paths } = z
       .object({ paths: z.array(pathSchema).min(1).max(1000) })
@@ -223,12 +244,14 @@ export async function storageCommand(
     for (const path of paths) {
       await pathAccess(env, actor, path);
       const record = await env.DB.prepare(
-        "SELECT uploaded_by FROM files WHERE path=?",
+        "SELECT kind,uploaded_by FROM files WHERE path=?",
       )
         .bind(path)
-        .first<{ uploaded_by: string }>();
+        .first<{ kind: string; uploaded_by: string }>();
       if (record && actor.role === "client" && record.uploaded_by !== actor.id)
         throw new HttpError(403, "No puedes eliminar ese archivo.");
+      if (record?.kind === "receipt" && !(privileged && actor.role !== "client"))
+        throw new HttpError(403, "Los comprobantes se gestionan desde Pagos.");
     }
     for (const path of new Set(paths)) await removePrivateObject(env, path);
     return {};

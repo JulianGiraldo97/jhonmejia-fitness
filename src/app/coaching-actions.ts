@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { serverDb } from "@/lib/backend/server";
-import type { AvailabilityWindow, DocumentSection } from "@/lib/coaching";
+import { SLOT_UNAVAILABLE, type AvailabilityWindow, type DocumentSection } from "@/lib/coaching";
 import type { ActionResult } from "@/lib/domain";
 
 export async function saveMonthlyProgress(
@@ -81,13 +81,13 @@ export async function changeAppointment(
   action: "book" | "move" | "cancel",
   appointmentId: string,
   startAt?: number,
-): Promise<ActionResult> {
+): Promise<ActionResult & { slotUnavailable?: boolean }> {
   if (!["book", "move", "cancel"].includes(action))
     return { ok: false, message: "La operación de agenda no es válida." };
   const { data, error } = await (
     await serverDb()
   ).call<{ status: string }>(`/agenda/${action}`, { appointmentId, startAt });
-  if (error) return { ok: false, message: error.message };
+  if (error) return { ok: false, message: error.message, slotUnavailable: error.code === SLOT_UNAVAILABLE };
   revalidatePath("/", "layout");
   const message =
     data.status === "confirmed"

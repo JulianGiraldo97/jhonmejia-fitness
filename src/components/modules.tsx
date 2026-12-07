@@ -1220,6 +1220,7 @@ export function Payments({
   const staff = data.profile.role !== "client",
     rows = data.payments.filter((p) => !client || p.client_id === client.id),
     today = dayInZone(data.profile.timezone);
+  const approvedReceipts = new Set(data.paymentHistory?.approvedReceiptIds);
   return (
     <>
       <SectionHeading
@@ -1301,94 +1302,117 @@ export function Payments({
       </div>
       {rows.length ? (
         <div className="review-grid">
-          {rows.map((r) => (
-            <article className="card payment-card" key={r.id}>
-              <div className="card-title">
-                <h2>{text(r.title)}</h2>
-                <div className="payment-status">
-                  <span
-                    className={`badge ${r.status === "paid" ? "badge-green" : r.status === "review" ? "badge-yellow" : r.status === "rejected" ? "badge-red" : ""}`}
-                  >
-                    {r.status === "rejected" ? "Comprobante rechazado" : labelStatus(text(r.status))}
-                  </span>
-                  {r.status !== "paid" && r.status !== "review" && text(r.due_on) < today && (
-                    <span className="badge badge-red">Vencido</span>
-                  )}
-                </div>
-              </div>
-              <p className="muted">
-                {data.clients.find((c) => c.id === r.client_id)?.full_name}
-              </p>
-              <strong className="payment-amount">
-                {money(Number(r.amount))}
-              </strong>
-              <p className="muted">Vence el {formatDate(text(r.due_on))}</p>
-              {Boolean(r.response) && (
-                <p className="coach-response">{text(r.response)}</p>
-              )}
-              <FileList
-                viewer={data.profile}
-                files={data.files.filter((f) => f.payment_id === r.id)}
-              />
-              {staff ? (
-                <Modal
-                  title="Revisar pago"
-                  trigger={
-                    <span className="btn btn-primary">
-                      Confirmar / revisar
-                      <ArrowRight size={16} />
-                    </span>
-                  }
-                >
-                  <ActionForm
-                    action={(f) =>
-                      reviewRecord("payment", r.id, {
-                        status: f.get("status"),
-                        response: f.get("response"),
-                      })
-                    }
-                  >
-                    <Field
-                      label="Estado"
-                      name="status"
-                      type="select"
-                      value={text(r.status)}
+          {rows.map((r) => {
+            const corrections = data.paymentHistory?.corrections.filter((item) => item.payment_id === r.id) ?? [];
+            const rectifying = r.status === "paid" || corrections.length > 0;
+            const attachments = data.files.filter((file) => file.payment_id === r.id);
+            return (
+              <article className="card payment-card" key={r.id}>
+                <div className="card-title">
+                  <h2>{text(r.title)}</h2>
+                  <div className="payment-status">
+                    <span
+                      className={`badge ${r.status === "paid" ? "badge-green" : r.status === "review" ? "badge-yellow" : r.status === "rejected" ? "badge-red" : ""}`}
                     >
-                      {["pending", "review", "paid", "rejected"].map((s) => (
-                        <option key={s} value={s}>
-                          {labelStatus(s)}
-                        </option>
+                      {r.status === "rejected" ? "Comprobante rechazado" : labelStatus(text(r.status))}
+                    </span>
+                    {r.status !== "paid" && r.status !== "review" && text(r.due_on) < today && (
+                      <span className="badge badge-red">Vencido</span>
+                    )}
+                  </div>
+                </div>
+                <p className="muted">
+                  {data.clients.find((c) => c.id === r.client_id)?.full_name}
+                </p>
+                <strong className="payment-amount">
+                  {money(Number(r.amount))}
+                </strong>
+                <p className="muted">Vence el {formatDate(text(r.due_on))}</p>
+                {Boolean(r.response) && (
+                  <p className="coach-response">{text(r.response)}</p>
+                )}
+                <FileList
+                  viewer={r.status === "paid" ? undefined : data.profile}
+                  files={attachments}
+                  retainedFileIds={approvedReceipts}
+                />
+                {corrections.length > 0 && (
+                  <details className="payment-history">
+                    <summary>Historial de rectificaciones</summary>
+                    <ul>
+                      {corrections.map((entry) => (
+                        <li key={entry.id}>
+                          <strong>{labelStatus(entry.previous_status)} → {labelStatus(entry.status)}</strong>
+                          <span className="muted"> · {formatDate(entry.created_at)}</span>
+                          <p>{entry.reason}</p>
+                        </li>
                       ))}
-                    </Field>
-                    <Field
-                      label="Respuesta o instrucciones"
-                      name="response"
-                      type="textarea"
-                      value={text(r.response)}
-                    />
-                  </ActionForm>
-                </Modal>
-              ) : (
-                r.status !== "paid" && (
+                    </ul>
+                  </details>
+                )}
+                {staff ? (
                   <Modal
-                    title="Adjuntar comprobante"
+                    title="Revisar pago"
                     trigger={
                       <span className="btn btn-primary">
-                        <Paperclip size={16} />
-                        Adjuntar comprobante
+                        Confirmar / revisar
+                        <ArrowRight size={16} />
                       </span>
                     }
                   >
-                    <Upload
-                      clientId={r.client_id}
-                      paymentId={r.id}
-                      kind="receipt"
-                    />
+                    <ActionForm
+                      action={(f) =>
+                        reviewRecord("payment", r.id, {
+                          status: f.get("status"),
+                          response: f.get("response"),
+                          receiptIds: attachments.filter((file) => file.kind === "receipt").map((file) => file.id),
+                        })
+                      }
+                    >
+                      <Field
+                        label="Estado"
+                        name="status"
+                        type="select"
+                        value={text(r.status)}
+                      >
+                        {["pending", "review", "paid", "rejected"].map((s) => (
+                          <option key={s} value={s}>
+                            {labelStatus(s)}
+                          </option>
+                        ))}
+                      </Field>
+                      <Field
+                        key={rectifying ? "correction" : "response"}
+                        label={rectifying ? "Motivo de la rectificación" : "Respuesta o instrucciones"}
+                        name="response"
+                        type="textarea"
+                        value={rectifying ? "" : text(r.response)}
+                        required={rectifying}
+                      />
+                    </ActionForm>
                   </Modal>
-                )
-              )}
-            </article>
-          ))}
+                ) : (
+                  r.status !== "paid" && (
+                    <Modal
+                      title="Adjuntar comprobante"
+                      trigger={
+                        <span className="btn btn-primary">
+                          <Paperclip size={16} />
+                          Adjuntar comprobante
+                        </span>
+                      }
+                    >
+                      <Upload
+                        clientId={r.client_id}
+                        paymentId={r.id}
+                        kind="receipt"
+                      />
+                    </Modal>
+                  )
+                )}
+              </article>
+            );
+          })}
         </div>
       ) : (
         <div className="card">

@@ -1,5 +1,5 @@
 import "server-only";
-import type { PlanDocument, ProgressEntry } from "./coaching";
+import type { PaymentHistory, PlanDocument, ProgressEntry } from "./coaching";
 import { serverDb } from "./backend/server";
 import { dayInZone, monday, type Workspace, type Profile } from "./domain";
 export async function loadWorkspace(
@@ -146,7 +146,10 @@ export async function loadWorkspace(
   const documentsPromise = target && ["entrenamiento", "alimentacion"].includes(section)
     ? db.call<Record<string, PlanDocument>>("/documents/list", { clientId: target })
     : null;
-  const [entries, messages, aiConversations, settingsResult, monthlyResult, documentsResult] =
+  const paymentHistoryPromise = section === "pagos"
+    ? db.call<PaymentHistory>("/payments/history", { clientId: target })
+    : null;
+  const [entries, messages, aiConversations, settingsResult, monthlyResult, documentsResult, paymentHistory] =
     await Promise.all([
       entriesPromise,
       messagesPromise,
@@ -154,6 +157,7 @@ export async function loadWorkspace(
       settingsPromise,
       monthlyPromise,
       documentsPromise,
+      paymentHistoryPromise,
     ]);
   // Chat transcripts are fetched only when the chat is opened.
   const conversationId = (aiConversations as Workspace["aiConversations"])[0]
@@ -166,9 +170,12 @@ export async function loadWorkspace(
   if (error) throw new Error("No se pudo cargar la configuración.");
   if (monthlyResult?.error || documentsResult?.error)
     throw new Error("No se pudieron cargar los archivos o el seguimiento.");
+  if (paymentHistory?.error)
+    throw new Error("No se pudo cargar el historial de pagos.");
   const data = {
     monthlyProgress: monthlyResult?.data || [],
     planDocuments: documentsResult?.data || {},
+    paymentHistory: paymentHistory?.data ?? undefined,
     profile,
     clients,
     messages,

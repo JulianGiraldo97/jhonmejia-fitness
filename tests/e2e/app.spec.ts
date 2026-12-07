@@ -208,7 +208,8 @@ test("editor estructurado, plantilla y copia por días", async ({ page }) => {
     page.getByRole("textbox", { name: "Nombre del ejercicio" }),
   ).toHaveCount(2);
   await page.getByRole("button", { name: "Copiar este día a todos" }).click();
-  await page.getByRole("button", { name: "Mar", exact: false }).first().click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Sobrescribir y copiar" }).click();
+  await page.getByRole("group", { name: "Día del plan" }).getByRole("button", { name: /^Mar/ }).click();
   await expect(
     page.getByRole("textbox", { name: "Nombre del ejercicio" }),
   ).toHaveCount(2);

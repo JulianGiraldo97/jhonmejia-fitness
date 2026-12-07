@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   CALL_DURATION,
   COACH_TIMEZONE,
+  SLOT_UNAVAILABLE,
   type AgendaData,
   type AppointmentStatus,
   type AppointmentView,
@@ -123,6 +124,7 @@ async function requireSlot(env: Env, coachId: string, start: number) {
     throw new HttpError(
       409,
       "El horario ya no está disponible. Elige otro turno.",
+      SLOT_UNAVAILABLE,
     );
   const connection = await env.DB.prepare(
     "SELECT calendar_id FROM google_calendar_connections WHERE coach_id=?",
@@ -402,6 +404,8 @@ export async function agendaCommand(
     if (existing) {
       if (existing.client_id !== client.id || existing.start_at !== startAt)
         throw new HttpError(409, "El identificador de la reserva ya se usó.");
+      if (existing.status === "failed")
+        throw new HttpError(409, "El horario ya no está disponible. Elige otro turno.", SLOT_UNAVAILABLE);
       return { status: existing.status };
     }
     const schedule = await requireSlot(env, client.coach_id, startAt);
@@ -425,6 +429,7 @@ export async function agendaCommand(
         throw new HttpError(
           409,
           "El horario ya está reservado. Elige otro turno.",
+          SLOT_UNAVAILABLE,
         );
       throw error;
     }
@@ -432,6 +437,7 @@ export async function agendaCommand(
       throw new HttpError(
         409,
         "Google Calendar indicó que el horario está ocupado. Elige otro turno.",
+        SLOT_UNAVAILABLE,
       );
     return env.DB.prepare("SELECT status FROM appointments WHERE id=?")
       .bind(appointmentId)
@@ -487,6 +493,7 @@ export async function agendaCommand(
         throw new HttpError(
           409,
           "El horario ya está reservado. Elige otro turno.",
+          SLOT_UNAVAILABLE,
         );
       throw error;
     }
@@ -494,6 +501,7 @@ export async function agendaCommand(
       throw new HttpError(
         409,
         "Google Calendar indicó que el nuevo horario está ocupado. Conservamos tu cita anterior.",
+        SLOT_UNAVAILABLE,
       );
     return env.DB.prepare("SELECT status FROM appointments WHERE id=?")
       .bind(appointmentId)

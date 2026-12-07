@@ -237,6 +237,11 @@ async function guardMutation(
     throw new HttpError(403, "No puedes modificar el historial IA.");
   if (
     table === "files" &&
+    (previous?.kind === "receipt" || (operation === "update" && input.kind === "receipt"))
+  )
+    throw new HttpError(403, "Los comprobantes se gestionan desde Pagos.");
+  if (
+    table === "files" &&
     operation === "insert" &&
     input.uploaded_by !== actor.id
   )

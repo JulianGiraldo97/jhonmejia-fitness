@@ -2542,6 +2542,18 @@ details.history-row p {
   display: flex;
   gap: 6px;
 }
+.payment-history {
+  margin-bottom: 1rem;
+}
+.payment-history summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.payment-history li {
+  border-inline-start: 2px solid var(--line);
+  margin-block-start: .5rem;
+  padding-inline-start: .75rem;
+}
 .referral-hero {
   background: var(--yellow);
   border-radius: 10px;
@@ -3743,4 +3755,5 @@ details.history-row p {
 @media (max-width: 520px) {
   .agenda-hours-row { grid-template-columns: 1fr 1fr; }
   .agenda-hours-row .agenda-check { grid-column: 1 / -1; }
+  .agenda-slot-fields { grid-template-columns: minmax(0, 1fr); }
 }

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { PlanDocument, ProgressEntry } from "./coaching";
+import type { PaymentHistory, PlanDocument, ProgressEntry } from "./coaching";
 export type Role = "superadmin" | "coach" | "client";
 export type Profile = {
   id: string;
@@ -102,6 +102,7 @@ export type Workspace = {
   aiConversations: Row[];
   aiMessages: Row[];
   payments: Row[];
+  paymentHistory?: PaymentHistory;
   referrals: Row[];
   tickets: Row[];
   notifications: Row[];
@@ -196,24 +197,19 @@ export function adherence(
   today: string,
 ) {
   const start = monday(today);
+  const completedDays = new Set(
+    logs
+      .filter((log) => log.client_id === clientId && log.kind === "workout" && log.completed)
+      .map((log) => log.day),
+  );
   let assigned = 0,
     complete = 0;
   for (let day = start; day <= today; ) {
     const p = currentPlan(plans, clientId, "training", day);
-    if (p?.data.days.find((d) => d.day === weekday(day))?.items.length) {
+    const completed = completedDays.has(day);
+    if (completed || p?.data.days.find((d) => d.day === weekday(day))?.items.length)
       assigned++;
-      if (
-        logs.some(
-          (l) =>
-            l.client_id === clientId &&
-            l.plan_id === p.id &&
-            l.day === day &&
-            l.kind === "workout" &&
-            l.completed,
-        )
-      )
-        complete++;
-    }
+    if (completed) complete++;
     const next = new Date(`${day}T12:00:00Z`);
     next.setUTCDate(next.getUTCDate() + 1);
     day = next.toISOString().slice(0, 10);

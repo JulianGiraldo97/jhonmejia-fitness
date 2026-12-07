@@ -121,13 +121,18 @@ export async function createClient(coach: Coach): Promise<ClientAccount> {
   return { ...account, id: client.id, name };
 }
 
-export async function seedPlan(coach: Coach, client: ClientAccount, kind: "training" | "nutrition") {
+export async function seedPlan(
+  coach: Coach,
+  client: ClientAccount,
+  kind: "training" | "nutrition",
+  options: { documentOnly?: boolean } = {},
+) {
   const yesterday = dayInZone(testZone, new Date(Date.now() - 86_400_000));
   const data: PlanData = {
     days: Array.from({ length: 7 }, (_, index) => ({
       day: index + 1,
       title: kind === "training" ? "Sesión de fuerza QA" : "Menú diario QA",
-      items: [{
+      items: options.documentOnly ? [] : [{
         id: randomUUID(),
         title: kind === "training" ? exerciseName : mealName,
         sets: 2,

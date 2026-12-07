@@ -1,5 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
+import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { useRouter } from "next/navigation";
 import { compressPhoto } from "@/lib/photo";
 import {
@@ -449,6 +450,7 @@ export function PlanEditor({
   const initial = (plan?.data || template?.data || emptyPlan()) as PlanData;
   const [data, setData] = useState<PlanData>(initial),
     [day, setDay] = useState(1),
+    [confirmCopy, setConfirmCopy] = useState(false),
     [destination, setDestination] = useState(
       clientId || plan?.client_id || "template",
     ),
@@ -456,6 +458,21 @@ export function PlanEditor({
     [result, setResult] = useState<ActionResult | null>(null);
   const current = data.days.find((d) => d.day === day)!;
   const training = kind === "training";
+  const otherDays = data.days.filter((d) => d.day !== day);
+  const occupiedDays = otherDays.filter((d) => d.items.length);
+  function copyDay(onlyEmpty: boolean) {
+    setData((previous) => ({
+      ...previous,
+      days: previous.days.map((d) =>
+        d.day === day || (onlyEmpty && d.items.length)
+          ? d
+          : {
+              ...d,
+              items: current.items.map((item) => ({ ...item, id: crypto.randomUUID() })),
+            },
+      ),
+    }));
+  }
   function changeItem(id: string, key: keyof PlanItem, value: string | number) {
     setData((prev) => ({
       ...prev,
@@ -771,29 +788,40 @@ export function PlanEditor({
               ))}
           </select>
         )}
-        <button
-          className="btn btn-quiet"
-          type="button"
-          onClick={() =>
-            setData((prev) => ({
-              ...prev,
-              days: prev.days.map((d) =>
-                d.day !== day
-                  ? {
-                      ...d,
-                      items: current.items.map((i) => ({
-                        ...i,
-                        id: crypto.randomUUID(),
-                      })),
-                    }
-                  : d,
-              ),
-            }))
-          }
+        <AlertDialog.Root
+          open={confirmCopy}
+          onOpenChange={(open) => {
+            if (open && !occupiedDays.length) copyDay(false);
+            else setConfirmCopy(open);
+          }}
         >
-          <Copy size={16} />
-          Copiar este día a todos
-        </button>
+          <AlertDialog.Trigger className="btn btn-quiet" type="button">
+            <Copy size={16} />
+            Copiar este día a todos
+          </AlertDialog.Trigger>
+          <AlertDialog.Portal>
+            <AlertDialog.Backdrop className="modal-backdrop" />
+            <AlertDialog.Popup className="modal">
+              <AlertDialog.Title className="modal-title">Copiar a otros días</AlertDialog.Title>
+              <AlertDialog.Description className="muted">
+                Se sobrescribirá el contenido de {new Intl.ListFormat("es").format(
+                  occupiedDays.map((d) => weekdays[d.day - 1].toLowerCase()),
+                )}.
+              </AlertDialog.Description>
+              <div className="form-actions">
+                <AlertDialog.Close className="btn btn-quiet" type="button">Cancelar</AlertDialog.Close>
+                {occupiedDays.length < otherDays.length && (
+                  <AlertDialog.Close className="btn btn-outline" type="button" onClick={() => copyDay(true)}>
+                    Copiar solo a días vacíos
+                  </AlertDialog.Close>
+                )}
+                <AlertDialog.Close className="btn btn-primary" type="button" onClick={() => copyDay(false)}>
+                  Sobrescribir y copiar
+                </AlertDialog.Close>
+              </div>
+            </AlertDialog.Popup>
+          </AlertDialog.Portal>
+        </AlertDialog.Root>
       </div>
       <Notice result={result} />
       <p className="help">
@@ -846,9 +874,11 @@ export function PlanEditorModal(
 export function FileList({
   files,
   viewer,
+  retainedFileIds,
 }: {
   files: Row[];
   viewer?: Profile;
+  retainedFileIds?: ReadonlySet<string>;
 }) {
   return (
     <div className="file-list">
@@ -863,6 +893,7 @@ export function FileList({
             {String(f.name)}
           </a>
           {viewer &&
+            !retainedFileIds?.has(f.id) &&
             (viewer.role !== "client" || f.uploaded_by === viewer.id) && (
               <ButtonAction action={() => removeRecord("files", f.id)} danger>
                 <Trash2 size={14} />

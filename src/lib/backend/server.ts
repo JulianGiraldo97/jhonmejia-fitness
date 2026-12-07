@@ -10,7 +10,7 @@ import type { Filter, Query } from "./protocol";
 type DbRow = { id: string; [key: string]: any };
 type Result<T> =
   | { data: T; error: null }
-  | { data: null; error: { message: string; status?: number } };
+  | { data: null; error: { message: string; status?: number; code?: string } };
 export const sessionCookie = "fitness_session";
 export const appOrigin = () =>
   process.env.FITNESS_APP_ORIGIN || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3300";
@@ -185,6 +185,7 @@ class BackendClient {
           data: null,
           error: {
             status: response.status,
+            code: result.error?.code,
             message:
               result.error?.message || "No se pudo completar la operación.",
           },

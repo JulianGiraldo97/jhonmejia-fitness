@@ -169,9 +169,14 @@ export async function authCommand(
       await env.DB.prepare("DELETE FROM session WHERE token=?")
         .bind(result.token)
         .run();
+      const paused = profile?.status === "paused" || client?.status === "paused";
       throw new HttpError(
         403,
-        "Tu acceso aún no está activo. Contacta con Jhon.",
+        paused && profile?.role === "client"
+          ? "Tu asesoría está pausada. Contacta con tu entrenador por el medio en que recibiste la invitación."
+          : paused
+            ? "Tu cuenta está pausada. Contacta con Jhon."
+            : "Tu acceso aún no está activo. Contacta con Jhon.",
       );
     }
     return {

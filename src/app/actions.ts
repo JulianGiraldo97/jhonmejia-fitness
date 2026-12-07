@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { PHOTO_BYTES } from "@/lib/coaching";
+import { PHOTO_BYTES, type PlanDocument } from "@/lib/coaching";
 import { adminDb, appOrigin, serverDb } from "@/lib/backend/server";
 import { getProfile, requireProfile, requireStaff, homeFor } from "@/lib/auth";
 import {
@@ -74,7 +74,12 @@ export async function login(
     return { ok: false, message: "Introduce un correo y contraseña válidos." };
   const db = await serverDb();
   const { error } = await db.auth.signInWithPassword(parsed.data);
-  if (error) return { ok: false, message: "Correo o contraseña incorrectos." };
+  if (error) {
+    return {
+      ok: false,
+      message: error.status === 403 ? error.message : "Correo o contraseña incorrectos.",
+    };
+  }
   const profile = await getProfile();
   if (!profile || profile.status !== "active") {
     await db.auth.signOut();
@@ -188,7 +193,7 @@ export async function inviteUser(payload: unknown): Promise<ActionResult> {
         full_name: short,
         role: z.enum(["coach", "client"]),
         coach_id: uuid.optional(),
-        referral_code: z.string().max(20).optional(),
+        referral_code: z.string().trim().toUpperCase().max(20).optional(),
       })
       .parse(payload);
     if (input.role === "coach" && actor.role !== "superadmin")
@@ -208,6 +213,18 @@ export async function inviteUser(payload: unknown): Promise<ActionResult> {
         coach.status !== "active"
       )
         throw new Error("El entrenador no está disponible.");
+    }
+    let referrer: { id: string; full_name: string } | null = null;
+    if (input.role === "client" && input.referral_code) {
+      const { data, error } = await service
+        .from("clients")
+        .select("id,full_name")
+        .eq("referral_code", input.referral_code)
+        .eq("coach_id", coachId)
+        .maybeSingle();
+      check(error);
+      if (!data) throw new Error("El código de referido no es válido para este entrenador.");
+      referrer = { id: data.id, full_name: data.full_name };
     }
     const { data: existing } = await service
       .from("profiles")
@@ -255,26 +272,20 @@ export async function inviteUser(payload: unknown): Promise<ActionResult> {
         })
       ).error,
     );
-    if (input.referral_code && createdClient) {
-      const { data: referrer } = await service
-        .from("clients")
-        .select("id")
-        .eq("referral_code", input.referral_code.toUpperCase())
-        .eq("coach_id", coachId)
-        .maybeSingle();
-      if (referrer)
-        check(
-          (
-            await service.from("referrals").insert({
-              client_id: referrer.id,
-              referred_client_id: createdClient,
-              name: input.full_name,
-            })
-          ).error,
-        );
-    }
+    if (referrer && createdClient)
+      check(
+        (
+          await service.from("referrals").insert({
+            client_id: referrer.id,
+            referred_client_id: createdClient,
+            name: input.full_name,
+          })
+        ).error,
+      );
     const result = done(
-      "Invitación creada. Comparte el enlace de forma privada.",
+      referrer
+        ? `Invitación creada. Atribución aplicada a ${referrer.full_name}. Comparte el enlace de forma privada.`
+        : "Invitación creada. Comparte el enlace de forma privada.",
       createdClient,
     );
     return {
@@ -548,17 +559,26 @@ export async function assignPlan(payload: unknown): Promise<ActionResult> {
     check(result.error);
     // Files are copied too, so later template edits cannot replace an assigned PDF.
     let missingDocuments = false;
+    let publicationPending = false;
     const source = input.replaces_id
       ? ["plan_id", input.replaces_id]
       : input.template_id
         ? ["library_id", input.template_id]
         : null;
     if (source) {
-      const docs = await db
-        .from("files")
-        .select("path,name")
-        .eq(source[0], source[1])
-        .eq("kind", "pdf");
+      const [docs, publications] = await Promise.all([
+        db.from("files").select("id,path,name").eq(source[0], source[1]).eq("kind", "pdf"),
+        input.replaces_id
+          ? db.call<Record<string, PlanDocument>>("/documents/list", {
+              clientId: input.client_id,
+              planId: input.replaces_id,
+            })
+          : null,
+      ]);
+      const publication = input.replaces_id
+        ? publications?.data?.[input.replaces_id]
+        : undefined;
+      publicationPending = Boolean(publications?.error || publication);
       missingDocuments = Boolean(docs.error);
       for (const doc of docs.data || []) {
         const id = crypto.randomUUID(),
@@ -582,15 +602,25 @@ export async function assignPlan(payload: unknown): Promise<ActionResult> {
         if (added.error) {
           missingDocuments = true;
           await db.storage.from("coach-private").remove([path]);
+          continue;
+        }
+        if (publication?.fileId === doc.id) {
+          const { error } = await db.call("/documents/approve", {
+            planId: result.data,
+            fileId: id,
+            sections: publication.sections,
+          });
+          publicationPending = Boolean(error);
         }
       }
     }
-    return done(
-      missingDocuments
-        ? "Plan asignado. No se pudieron copiar todos los PDF; adjúntalos desde el plan del asesorado."
-        : "Plan asignado. El historial se conserva.",
-      result.data || undefined,
-    );
+    const messages = ["Plan asignado."];
+    if (missingDocuments)
+      messages.push("Faltan PDF por copiar. Adjunta los archivos en el plan del asesorado.");
+    if (publicationPending)
+      messages.push("Vuelve a publicar el texto del PDF desde la nueva versión.");
+    if (messages.length === 1) messages.push("El historial se conserva.");
+    return done(messages.join(" "), result.data || undefined);
   } catch (e) {
     return failure(e);
   }
@@ -780,13 +810,23 @@ export async function reviewRecord(
       .object({
         response: z.string().max(5000).default(""),
         status: z.string().optional(),
+        receiptIds: z.array(uuid).max(1000).optional(),
         reward: z.string().max(500).optional(),
       })
       .parse(payload);
+    if (kind === "payment") {
+      const { error } = await db.call("/payments/review", {
+        paymentId: id,
+        status: input.status,
+        response: input.response,
+        receiptIds: input.receiptIds,
+      });
+      if (error) return { ok: false, message: error.message };
+      return done("Revisión guardada.");
+    }
     const table = (
       {
         checkin: "check_ins",
-        payment: "payments",
         ticket: "support_tickets",
         referral: "referrals",
       } as Record<string, string>
@@ -801,16 +841,6 @@ export async function reviewRecord(
     await clientAccess(row!.client_id);
     let update: Record<string, unknown> = { response: input.response };
     if (kind === "checkin") update.reviewed_at = new Date().toISOString();
-    if (kind === "payment") {
-      const status = z
-        .enum(["pending", "review", "paid", "rejected"])
-        .parse(input.status);
-      update = {
-        ...update,
-        status,
-        paid_at: status === "paid" ? new Date().toISOString() : null,
-      };
-    }
     if (kind === "ticket")
       update.status = z.enum(["open", "closed"]).parse(input.status);
     if (kind === "referral")
@@ -1109,12 +1139,17 @@ export async function removeRecord(
     if (table === "files") {
       const r = await db
         .from("files")
-        .select("path,uploaded_by")
+        .select("kind,path,uploaded_by")
         .eq("id", id)
         .single();
       check(r.error);
       if (p.role === "client" && r.data!.uploaded_by !== p.id)
         throw new Error("No puedes eliminar este archivo.");
+      if (r.data!.kind === "receipt") {
+        const { error } = await db.call("/storage/remove-receipt", { fileId: id });
+        if (error) return { ok: false, message: error.message };
+        return done("Registro eliminado.");
+      }
       check(
         (await db.storage.from("coach-private").remove([r.data!.path])).error,
       );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   changeAppointment,
@@ -143,27 +143,45 @@ function SlotPicker({
   const [status, setStatus] = useState<ActionResult | null>(null);
   const [busy, start] = useTransition();
   const attempt = useRef<{ slot: number; id: string } | null>(null);
-  function load() {
-    start(async () => {
-      try {
-        const result = await findAppointmentSlots(coachId);
-        if (result.error) {
-          setStatus({ ok: false, message: result.error.message });
-          return;
-        }
-        const first = result.data.slots[0];
-        setSlots(result.data.slots);
-        setDay(first ? dayInZone(COACH_TIMEZONE, new Date(first)) : "");
-        setSelected(first ?? null);
-        setStatus(null);
-        setLoaded(true);
-      } catch {
+  const refreshButton = useRef<HTMLButtonElement>(null);
+  const timeSelect = useRef<HTMLSelectElement>(null);
+  const focusAlternatives = useRef(false);
+  useEffect(() => {
+    if (!busy && focusAlternatives.current) {
+      focusAlternatives.current = false;
+      (timeSelect.current ?? refreshButton.current)?.focus();
+    }
+  }, [busy]);
+
+  async function refreshSlots(rejected?: { slot: number; result: ActionResult }) {
+    try {
+      const result = await findAppointmentSlots(coachId);
+      if (result.error) throw new Error(result.error.message);
+      const available = result.data.slots.filter((slot) => slot !== rejected?.slot);
+      const first = available[0];
+      const keepDay = rejected && available.some((slot) =>
+        dayInZone(COACH_TIMEZONE, new Date(slot)) === day,
+      );
+      setSlots(available);
+      setDay(keepDay ? day : first ? dayInZone(COACH_TIMEZONE, new Date(first)) : "");
+      setSelected(rejected ? null : first ?? null);
+      setStatus(rejected?.result ?? null);
+      setLoaded(true);
+    } catch (error) {
+      if (rejected) {
+        setSlots([]);
+        setDay("");
         setStatus({
           ok: false,
-          message: "No se pudo consultar la agenda. Inténtalo de nuevo.",
+          message: `${rejected.result.message} Pulsa Actualizar horarios para volver a consultarlos.`,
+        });
+      } else {
+        setStatus({
+          ok: false,
+          message: error instanceof Error ? error.message : "No se pudo consultar la agenda. Inténtalo de nuevo.",
         });
       }
-    });
+    }
   }
   const groups = new Map<string, number[]>();
   for (const slot of slots) {
@@ -175,10 +193,11 @@ function SlotPicker({
   return (
     <div className="agenda-slot-picker">
       <button
+        ref={refreshButton}
         type="button"
         className="btn btn-quiet"
         disabled={busy}
-        onClick={load}
+        onClick={() => start(() => refreshSlots())}
       >
         {loaded ? "Actualizar horarios" : "Ver horarios disponibles"}
       </button>
@@ -208,6 +227,11 @@ function SlotPicker({
                   setSlots([]);
                   attempt.current = null;
                   onSuccess();
+                } else if (result.slotUnavailable) {
+                  attempt.current = null;
+                  setSelected(null);
+                  focusAlternatives.current = true;
+                  await refreshSlots({ slot, result });
                 }
               } catch {
                 setStatus({
@@ -219,7 +243,7 @@ function SlotPicker({
             });
           }}
         >
-          <div className="form-grid">
+          <div className="form-grid agenda-slot-fields">
             <label className="field">
               <span>Día</span>
               <select
@@ -240,10 +264,12 @@ function SlotPicker({
             <label className="field">
               <span>Hora de Bogotá</span>
               <select
+                ref={timeSelect}
                 value={selected ?? ""}
                 disabled={busy}
                 onChange={(event) => setSelected(Number(event.target.value))}
               >
+                <option value="" disabled>Elige un horario</option>
                 {groups.get(day)?.map((slot) => (
                   <option key={slot} value={slot}>
                     {timeLabel.format(slot)}

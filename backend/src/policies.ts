@@ -109,6 +109,7 @@ export function allowedColumns(
         ? ["read_at"]
         : [];
   if (table === "plans") return []; // Assignment/revisions are only available through the atomic command.
+  if (table === "payments" && operation !== "insert") return [];
   if (table === "ai_conversations") return [];
   if (table === "ai_messages")
     return privileged && operation === "update" ? ["status"] : [];

@@ -203,3 +203,17 @@ it("calcula cumplimiento semanal con una revisión a mitad de semana", () => {
     percentage: 100,
   });
 });
+
+it("conserva una sesión completada si una revisión convierte ese día en descanso", () => {
+  const day = "2026-10-07";
+  const old = { ...plan, active: false, superseded_on: day };
+  const next = { ...plan, id: "v2", starts_on: day, data: emptyPlan() };
+  const session = { id: "wed", client_id: "a", plan_id: old.id, day, kind: "workout", completed: true };
+  const logs = [session, { ...session, id: "duplicate", plan_id: next.id }];
+
+  expect(adherence([old, next], logs, "a", day)).toEqual({
+    assigned: 2,
+    complete: 1,
+    percentage: 50,
+  });
+});
